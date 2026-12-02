@@ -9,6 +9,7 @@ const equal = (a, b) => {
   const bb = createHash("sha256").update(String(b)).digest();
   return timingSafeEqual(aa, bb);
 };
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
 export function createEventOAuth({ origin, key, verifyPassword, consumeCode }) {
   const resource = origin + "/mcp";
@@ -108,7 +109,12 @@ export function createEventOAuth({ origin, key, verifyPassword, consumeCode }) {
         redirect.searchParams.set("code", code); redirect.searchParams.set("iss", origin);
         if (context.grant.state) redirect.searchParams.set("state", context.grant.state);
         res.setHeader("Cache-Control", "no-store");
-        res.redirect(303, redirect.href);
+        res.setHeader("Referrer-Policy", "no-referrer");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        // A same-origin success document also works for already-open forms with
+        // the old form-action policy. Provide a visible link if navigation pauses.
+        const callback = escapeHtml(redirect.href);
+        res.type("html").send(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${callback}"><title>授权完成</title><h1>授权完成</h1><p>正在返回 ChatGPT。</p><p><a href="${callback}">返回 ChatGPT</a></p></html>`);
       } catch { res.status(400).type("text").send("授权未完成，请核对连接口令并重新连接。"); }
     });
     app.post("/oauth/token", express.urlencoded({ extended: false, limit: "20kb" }), async (req, res) => {

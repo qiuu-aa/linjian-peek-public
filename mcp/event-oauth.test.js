@@ -80,8 +80,11 @@ test("OAuth browser form authorizes only valid same-session credentials and perm
     assert.equal(rejected.headers.get("Location"), null);
   }
   const accepted = await submit("test-only-password");
-  assert.equal(accepted.status, 303);
-  const callback = new URL(accepted.headers.get("Location"));
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.headers.get("Referrer-Policy"), "no-referrer");
+  const successHtml = await accepted.text();
+  assert.match(successHtml, /http-equiv="refresh"/);
+  const callback = new URL(/<a href="([^"]+)"/.exec(successHtml)[1].replaceAll("&amp;", "&"));
   assert.equal(callback.origin, "https://chatgpt.com");
   assert.equal(callback.searchParams.get("state"), "browser-state");
   const tokens = await oauth.exchange({ grant_type: "authorization_code", client_id: client.client_id,
