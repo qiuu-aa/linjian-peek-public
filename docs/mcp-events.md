@@ -4,7 +4,7 @@
 
 ## 实际状态
 
-本分支完成代码和本地协议测试，默认关闭。正在部署仅测试模式；尚未收到 ChatGPT 的真实订阅与签名回执，也未通过原 Chat 的 `run_now` 完成验收。旧 Slack 转发、两个现有自动化、每小时兜底均未调整。没有修改小口袋和陪伴判断。
+两个 Render 服务已部署 commit 4ddc4a1，启用仅测试模式。52 项本地测试通过，线上 OAuth 授权码/PKCE/防重放/刷新与事件发现通过；一条测试事件已绕过 Slack 写入 D1 并静默结算，没有手机通知。当前真实 ChatGPT 订阅为 0，尚未完成事件触发到原 Chat 的闭环。旧 Slack 转发、两个现有自动化、每小时兜底均保留，没有修改小口袋和陪伴判断。
 
 当前线上链路仍为：掌心窗 → Slack → Work → D1 → run_now → 原 Chat 门铃。
 
@@ -31,7 +31,7 @@ Node MCP 服务新增 `MCP_EVENTS_ENABLED=true`、`MCP_EVENTS_PUBLIC_ORIGIN`（�
 
 生产使用 D1 保存订阅、签名密钥、事件与重试状态，避免 Render 免费实例部署后丢失。也支持显式 `MCP_EVENTS_SQLITE_PATH=/持久卷/events.sqlite`，供本地或已有持久卷使用；不会默认选择 Render 临时目录。无需新增付费磁盘。存储 Worker 使用 D1 binding，仅允许生成清单中的参数化 SQL；Render 不接触 Cloudflare 账户 API Token。直接 D1 REST 模式仍作为可选自部署配置保留。
 
-首次开启会新增两张 `peeper_event_*` 表，给原队列增加 `source_transport`、`device_id`、`payload_json` 三列和 `event_id` 唯一索引。原有队列状态、租约、发送资格和历史都保留。迁移前应检查 `event_id` 是否已有重复；如有，先人工核对，迁移不会擅自删除旧行。本次线上只读检查结果为 0 个重复 ID。
+首次开启会新增两张 `peeper_event_*` 表和一张 OAuth 授权码防重放表，给原队列增加 `source_transport`、`device_id`、`payload_json` 三列和 `event_id` 唯一索引。原有队列状态、租约、发送资格和历史都保留。迁移前应检查 `event_id` 是否已有重复；如有，先人工核对，迁移不会擅自删除旧行。本次线上只读检查结果为 0 个重复 ID。
 
 ## 协议实现
 
@@ -69,7 +69,7 @@ Work 事件任务指令：
 6. 成功后应用上述三个传输替换，将正式订阅 `include_tests=false`，再设 server 的 `MCP_EVENTS_TEST_ONLY=false`；观察真实候选的队列消费。
 7. 确认真实事件闭环后才设 `SLACK_EVENTS_ENABLED=false`、暂停旧 Work「手机状态门铃」。保留原 Chat 门铃及其每小时兜底。不要删除旧队列历史和幂等记录。
 
-Render 管理连接和 My Workspace 已获用户确认；正在推进仅测试部署。当前没有发现自定义 MCP 事件订阅工具，真实 ChatGPT 订阅和原 Chat 唤醒必须取得实际回执后才能报告验收通过。
+Render 管理连接和 My Workspace 已获用户确认，测试部署已上线。当前工具没有自定义 MCP 事件订阅或 App 重新扫描入口；浏览器也未登录 ChatGPT，需要在原插件管理页重新扫描、连接 OAuth，再验证真实后台任务。交互式 Work 的一次 run_now 调用返回 inline_run，已按原提示词只处理测试行，记录 outcome=native_test_consumed_inline_in_work；这不是原 Chat 唤醒成功的证据。旧 Chat 的既有后台独立运行记录仍存在，后台事件环境是否采用不同派发方式须单独实测，不据交互式调用推断其不可用。
 
 ## 本地验证
 
