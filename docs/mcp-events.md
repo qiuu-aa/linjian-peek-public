@@ -1,15 +1,24 @@
-# 掌心窗原生 MCP Events（待上线验收）
+# 掌心窗原生 MCP Events（真实静默闭环已通过）
 
 实现依据：[OpenAI MCP Events](https://developers.openai.com/plugins/build/mcp-events)，核对日期 2026-12-03。
 
 ## 实际状态
 
-两个 Render 服务已部署原生事件实现，启用仅测试模式。原有 48 项 Python 测试通过，当前 5 项 Node 测试通过，线上 OAuth 授权码/PKCE/防重放/刷新与事件发现通过；一条测试事件已绕过 Slack 写入 D1 并静默结算，没有手机通知。当前真实 ChatGPT 订阅为 0，尚未完成事件触发到原 Chat 的闭环。旧 Slack 转发、两个现有自动化、每小时兜底均保留，没有修改小口袋和陪伴判断。
+2026-12-03 已通过现有 Render 后端、掌心窗 Events OAuth 插件、ChatGPT 正式订阅、后台 Work 和原 Chat 门铃的真实静默闭环。正式配置为 `MCP_EVENTS_TEST_ONLY=false`、订阅 `include_tests=false`；后端 Slack 转发关闭，旧 Work「手机状态门铃」停用，保留原 Chat 及原有每小时兜底。原有 48 项 Python 测试和当前 5 项 Node 测试通过。
 
-当前线上链路仍为：掌心窗 → Slack → Work → D1 → run_now → 原 Chat 门铃。
+实际链路：掌心窗后端 → 原 D1 队列与 outbox → 签名 MCP Events → 云端 Work → 一次 run_now → 原 Chat 门铃。最终是否联系、时间和内容仍由原 Chat 决定。没有新增轮询任务，没有修改先生的小口袋或陪伴判断。
 
-目标实现链路为：掌心窗后端 → 原 D1 的 doorbell_events + 投递 outbox（同一事务）→ 签名 MCP Events → Work → run_now → 原 Chat 门铃。
+| 真实验收（北京时间） | 结果 |
+| --- | --- |
+| 02:51:07，通过原插件写入测试事件 | event_id=`67371f58-3f38-4522-9ff2-d16715f68fe4`，明确绕过 Slack |
+| 原生回调 | HTTP 200，投递成功，attempts=1 |
+| 后台 Work | 02:51:13 开始，02:51:46 完成，仅调用一次 run_now，返回异步运行已接受 |
+| 原 Chat 任务 | 02:52:04 开始，02:52:21 完成，有独立 Chat 运行记录 |
+| 原队列 | status=silent，outcome=`native MCP test; silent`，notification_attempted_at=NULL |
+| 重复上传相同 correlation_id | 返回相同 event_id；1 条队列记录、1 条 outbox、总投递次数仍为 1 |
+| 持久化和订阅更新 | 服务部署重启后 D1 历史与订阅保留；切换为 include_tests=false 后仅 1 条有效订阅 |
 
+验收事件通过真实后端和插件注入，未借助 Slack；手机端自然产生的下一条正式候选和首次自动续订尚待持续运行观察。未发送验收手机通知。
 Work 只需唤醒已有任务，不解析 Slack、不写入队列、不计算有效期。Dot 也符合协议，但本实现没有发现需要换用 Dot 的优势，继续优先 Work。
 
 ## 后端和 MCP 配置
@@ -69,7 +78,14 @@ Work 事件任务指令：
 6. 成功后应用上述三个传输替换，将正式订阅 `include_tests=false`，再设 server 的 `MCP_EVENTS_TEST_ONLY=false`；观察真实候选的队列消费。
 7. 确认真实事件闭环后才设 `SLACK_EVENTS_ENABLED=false`、暂停旧 Work「手机状态门铃」。保留原 Chat 门铃及其每小时兜底。不要删除旧队列历史和幂等记录。
 
-Render 管理连接和 My Workspace 已获用户确认，测试部署已上线。刷新后已经出现原生 subscribe_to_events 工具。一次正式订阅调用返回“Reconnect the selected app account to authorize event notifications, then retry.”，没有创建订阅。用户正完成 OAuth，需授权成功后再重试并验证真实后台任务。交互式 Work 的一次 run_now 调用返回 inline_run，已按原提示词只处理测试行，记录 outcome=native_test_consumed_inline_in_work；这不是原 Chat 唤醒成功的证据。旧 Chat 的既有后台独立运行记录仍存在，后台事件环境是否采用不同派发方式须单独实测，不据交互式调用推断其不可用。
+Render 管理连接和 My Workspace 已获用户确认。首次订阅曾因 5 个启用任务上限失败，平台随后撤销对应订阅；腾出名额后通过正式工具建立订阅，再更新同一个任务为正式过滤条件，没有重复新建任务。早先交互式 run_now 返回 inline_run，不算独立 Chat 验收；本次实际 webhook 后台运行返回异步接受，并有原 Chat 任务的独立完成记录，二者已区分。
+
+## 已切换与回滚
+
+- 原 Chat 任务 ID 和每小时调度保留，仅应用三个精确的传输替换；静默、晨间、发送资格、通知和小口袋规则保留。
+- 原生 Work 只做一次 run_now；后端处理入队、去重、有效期、过滤、持久重试。
+- 后端 `SLACK_EVENTS_ENABLED=false`，旧 Work「手机状态门铃」暂停。Slack 凭据、原插件、旧队列历史和幂等记录保留，不删除。
+- 回滚时先恢复后端 Slack 转发与旧 Work，再关闭原生 Work；需要时恢复本文件所述 Chat 传输替换前文本。保持原 Chat 每小时兜底。
 
 ## 本地验证
 
