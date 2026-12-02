@@ -5,6 +5,8 @@ import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { z } from "zod";
 import fs from "fs";
 import path from "path";
+import { eventAuthorized, installEvents } from "./events.js";
+import { createEventOAuth } from "./event-oauth.js";
 
 const PORT = Number(process.env.PORT || 8787);
 const RAW_LINJIAN_URL = (process.env.LINJIAN_URL || "").trim();
@@ -50,6 +52,8 @@ function effectiveLinjianUrl() {
 }
 const LINJIAN_TOKEN = process.env.LINJIAN_TOKEN || "";
 const DEFAULT_DEVICE = process.env.LINJIAN_DEFAULT_DEVICE || "android-phone";
+const MCP_EVENTS_ENABLED = /^(1|true)$/i.test(process.env.MCP_EVENTS_ENABLED || "");
+const MCP_EVENTS_SUBSCRIPTION_TOKEN = process.env.MCP_EVENTS_SUBSCRIPTION_TOKEN || LINJIAN_TOKEN;
 
 // v0.3.6.6：公开 MCP 经常被平台限制在 20 秒内返回。
 // 状态读取、活动记录和命令轮询都要快速失败，避免整条工具链被 Render 冷启动、网络抖动或手机端确认弹窗拖到超时。
@@ -1029,8 +1033,9 @@ function makeWalletTakeoutServer() {
   return server;
 }
 
-function makeServer() {
+function makeServer(authorizedEvents = null) {
   const server = new McpServer({ name: "掌心窗", version: "0.3.9.0" });
+  installEvents(server, { enabled: MCP_EVENTS_ENABLED && authorizedEvents !== null, authorized: authorizedEvents, fetchBackend: linjianFetch });
   const commandBackedTools = new Set([
     "peek_screen", "get_screen_nodes", "tap_text", "input_text", "draft_xhs_comment", "xhs_comment", "send_visible_comment_after_confirmation",
     "add_guardian_calendar_event", "care_action", "trigger_guidian", "mark_guidian_returned",
@@ -2207,6 +2212,18 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: "32mb" }));
+const eventOAuthOrigin = String(process.env.MCP_EVENTS_PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+const eventOAuth = MCP_EVENTS_ENABLED && eventOAuthOrigin.startsWith("https://") ? createEventOAuth({
+  origin: eventOAuthOrigin, key: MCP_EVENTS_SUBSCRIPTION_TOKEN,
+  verifyPassword: password => eventAuthorized({ authorization: `Bearer ${password || ""}` }, LINJIAN_TOKEN)
+    || eventAuthorized({ authorization: `Bearer ${password || ""}` }, MCP_EVENTS_SUBSCRIPTION_TOKEN),
+  consumeCode: async (code_id, expires_at) => {
+    const response = await linjianFetch("/api/mcp-events/oauth-code", { method: "POST", timeout_ms: 10000,
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code_id, expires_at }) });
+    return (await response.json()).consumed === true;
+  },
+}) : null;
+const eventOAuthChallenge = eventOAuth?.mount(app);
 app.get("/", (_req, res) => res.type("text/plain").send("掌心窗 unified MCP is running. Use /mcp for Streamable HTTP, or /sse for SSE."));
 app.get("/health", (_req, res) => res.json({
   ok: true,
@@ -2214,6 +2231,7 @@ app.get("/health", (_req, res) => res.json({
   version: "0.3.9.0",
   has_url: Boolean(LINJIAN_URL_CANDIDATES.length),
   has_token: Boolean(LINJIAN_TOKEN),
+  mcp_events_enabled: MCP_EVENTS_ENABLED,
   configured_linjian_url: RAW_LINJIAN_URL || "",
   effective_linjian_url: effectiveLinjianUrl(),
   fallback_linjian_urls: LINJIAN_URL_CANDIDATES.filter((u) => u !== RAW_LINJIAN_URL),
@@ -2258,7 +2276,13 @@ function sanitizeMcpRequestBody(body) {
 
 app.post("/mcp", async (req, res) => {
   try {
-    const server = makeServer();
+    const eventAuth = eventAuthorized(req.headers, MCP_EVENTS_SUBSCRIPTION_TOKEN)
+      || Boolean(eventOAuth?.authorized(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")));
+    if (MCP_EVENTS_ENABLED && String(req.body?.method || "").startsWith("events/") && !eventAuth && eventOAuthChallenge) {
+      res.setHeader("WWW-Authenticate", eventOAuthChallenge);
+      return res.status(401).json({ jsonrpc: "2.0", id: req.body?.id ?? null, error: { code: -32001, message: "Event subscription authentication required" } });
+    }
+    const server = makeServer(eventAuth);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     const body = sanitizeMcpRequestBody(req.body);
     res.on("close", () => transport.close());

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import calendar
+import hmac
 import json
 import os
 import subprocess
@@ -25,8 +26,10 @@ from urllib.request import Request, urlopen
 
 try:
     from .event_policy import admit_event, correlation_id
+    from .mcp_events import Events, EventError
 except ImportError:  # Direct `python linjian_server.py` execution.
     from event_policy import admit_event, correlation_id
+    from mcp_events import Events, EventError
 
 DEFAULT_PORT = 8513
 DEFAULT_KEEP = 3
@@ -320,6 +323,7 @@ class State:
         self.slack_bot_token = os.environ.get("SLACK_BOT_TOKEN", "").strip()
         self.slack_channel_id = os.environ.get("SLACK_CHANNEL_ID", "").strip()
         self.slack_webhook_url = os.environ.get("SLACK_WEBHOOK_URL", "").strip()
+        self.slack_events_enabled = os.environ.get("SLACK_EVENTS_ENABLED", "true").lower() not in ("0", "false")
         self.slack_event_debounce_seconds = _nonnegative_env_float(
             "SLACK_EVENT_DEBOUNCE_SECONDS", DEFAULT_SLACK_EVENT_DEBOUNCE_SECONDS
         )
@@ -345,6 +349,7 @@ class State:
         self.activity_path = self.data_dir / "activity_events.json"
         self.activity_lock = Lock()
         self.activity_events = self._load_activity_events()
+        self.mcp_events = Events.from_env(self.data_dir, self.token)
 
     def _load_activity_events(self) -> list[dict]:
         try:
@@ -422,14 +427,20 @@ class State:
                 created = True
         if created:
             self._forward_activity_event(saved)
+        if self.mcp_events is not None:
+            self.mcp_events.enqueue(saved)
         return saved
 
     def _forward_activity_event(self, event: dict) -> None:
+        if (self.mcp_events is not None and isinstance(event.get("metadata_json"), dict)
+                and event["metadata_json"].get("is_test") is True
+                and event.get("action") == "mcp_events_test"):
+            return
         configured = bool(
             ((self.slack_user_token or self.slack_bot_token) and self.slack_channel_id)
             or self.slack_webhook_url
         )
-        if not configured or event.get("source") != "phone":
+        if not self.slack_events_enabled or not configured or event.get("source") != "phone":
             return
 
         # Keep the Slack boundary safe even for internal/legacy callers that invoke
@@ -637,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
     def _token_ok(self) -> bool:
         qs = parse_qs(urlparse(self.path).query)
         supplied = self.headers.get("X-Auth-Token", "") or qs.get("token", [""])[0]
-        return bool(self.state.token) and supplied == self.state.token
+        return bool(self.state.token) and hmac.compare_digest(supplied.encode(), self.state.token.encode())
 
     def _require_token(self) -> bool:
         if self._token_ok(): return True
@@ -668,6 +679,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path in ("/mcp", "/sse"):
             self._json(400, {"ok": False, "error": "LINJIAN_ERR_WRONG_SERVICE", "message": "你访问的是掌心窗 server 服务，不是 MCP 服务。请单独部署 mcp 目录，并在 MCP 客户端填写 MCP 服务域名 + /mcp 或 /sse。"})
+            return
+        if path == "/api/mcp-events/status":
+            if not self._require_token(): return
+            self._json(200, {"ok": True, "enabled": self.state.mcp_events is not None,
+                             "event": "peeper.event.queued" if self.state.mcp_events else None,
+                             "test_only": self.state.mcp_events.test_only if self.state.mcp_events else None})
             return
         if path == "/api/companion/state":
             if not self._require_token(): return
@@ -737,6 +754,32 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if path == "/api/mcp-events/oauth-code":
+            if not self._require_token(): return
+            if self.state.mcp_events is None:
+                self._json(503, {"ok": False}); return
+            data = self._read_json()
+            try:
+                consumed = self.state.mcp_events.consume_oauth_code(data.get("code_id"), data.get("expires_at"))
+                self._json(200, {"ok": True, "consumed": consumed})
+            except Exception:
+                self._json(503, {"ok": False})
+            return
+        if path == "/api/mcp-events/rpc":
+            if not self._require_token(): return
+            data = self._read_json()
+            result = {"jsonrpc": "2.0", "id": data.get("id")}
+            if self.state.mcp_events is None:
+                result["error"] = {"code": -32601, "message": "MCP Events is not enabled"}
+            else:
+                try:
+                    result["result"] = self.state.mcp_events.rpc(data.get("method"), data.get("params", {}))
+                except EventError as exc:
+                    result["error"] = exc.rpc()
+                except Exception:
+                    result["error"] = {"code": -32603, "message": "Event storage unavailable"}
+            self._json(200, result)
+            return
         if path in ("/mcp", "/sse"):
             self._json(400, {"ok": False, "error": "LINJIAN_ERR_WRONG_SERVICE", "message": "你访问的是掌心窗 server 服务，不是 MCP 服务。请单独部署 mcp 目录，并在 MCP 客户端填写 MCP 服务域名 + /mcp 或 /sse。"})
             return
@@ -760,7 +803,11 @@ class Handler(BaseHTTPRequestHandler):
                 sys.stderr.write(f"[event-policy] rule={rule} type={str(data.get('type') or '')[:40]} package={str(data.get('package_name') or '')[:120]}\n")
                 self._json(202, {"ok": True, "accepted": False, "rule": rule})
                 return
-            event = self.state.add_activity_event(data, max(0, min(300, int(data.get("dedupe_seconds") or 0))))
+            try:
+                event = self.state.add_activity_event(data, max(0, min(300, int(data.get("dedupe_seconds") or 0))))
+            except Exception:
+                self._json(503, {"ok": False, "error": "event_queue_unavailable"})
+                return
             sys.stderr.write(f"[event-policy] rule=emitted_candidate type={str(data.get('type') or '')[:40]} package={str(data.get('package_name') or '')[:120]}\n")
             self._json(200, {"ok": True, "accepted": True, "rule": "emitted_candidate", "event": event}); return
         if path == "/api/takeout/resolve_jd_link":
