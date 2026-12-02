@@ -4,7 +4,7 @@
 
 ## 实际状态
 
-两个 Render 服务已部署 commit 4ddc4a1，启用仅测试模式。52 项本地测试通过，线上 OAuth 授权码/PKCE/防重放/刷新与事件发现通过；一条测试事件已绕过 Slack 写入 D1 并静默结算，没有手机通知。当前真实 ChatGPT 订阅为 0，尚未完成事件触发到原 Chat 的闭环。旧 Slack 转发、两个现有自动化、每小时兜底均保留，没有修改小口袋和陪伴判断。
+两个 Render 服务已部署原生事件实现，启用仅测试模式。原有 48 项 Python 测试通过，当前 5 项 Node 测试通过，线上 OAuth 授权码/PKCE/防重放/刷新与事件发现通过；一条测试事件已绕过 Slack 写入 D1 并静默结算，没有手机通知。当前真实 ChatGPT 订阅为 0，尚未完成事件触发到原 Chat 的闭环。旧 Slack 转发、两个现有自动化、每小时兜底均保留，没有修改小口袋和陪伴判断。
 
 当前线上链路仍为：掌心窗 → Slack → Work → D1 → run_now → 原 Chat 门铃。
 
@@ -27,7 +27,7 @@ Render 的 Python server 需要以下环境变量。令牌只填在部署平台�
 
 Node MCP 服务新增 `MCP_EVENTS_ENABLED=true`、`MCP_EVENTS_PUBLIC_ORIGIN`（原 MCP 公网 origin）和独立的 `MCP_EVENTS_SUBSCRIPTION_TOKEN`（OAuth 签名密钥）。继续复用原 `LINJIAN_URL`、`LINJIAN_TOKEN` 和 `/mcp` 地址。
 
-刷新可匿名读取公开事件目录，创建/取消订阅仍需 OAuth。新增 connect_phone_events 工具声明 events:subscribe scope，并在未连接时返回标准 mcp/www_authenticate 元数据，由 ChatGPT 显示授权入口。插件的正式连接使用 OAuth 2.1：发现文档、DCR、授权码 + S256 PKCE、短期访问令牌与刷新均已实现；授权页用现有掌心窗连接口令确认。授权码在 D1 原子消费，重启后仍不可复用；scope 限于 events:subscribe，不改变原工具的认证。仅更新插件 ZIP 不能修改已有 App 的远程连接配置；应在原插件管理页重新扫描并使用 OAuth。独立静态事件令牌仅供部署自检使用，不以此代替正式 OAuth 接入。
+刷新可匿名读取公开事件目录，创建/取消订阅仍需 OAuth。新增 connect_phone_events 工具声明 events:subscribe scope，并在未连接时返回标准 mcp/www_authenticate 元数据，由 ChatGPT 显示授权入口。插件的正式连接使用 OAuth 2.1：发现文档、DCR、授权码 + S256 PKCE、短期访问令牌与刷新均已实现；授权页用现有掌心窗连接口令确认。授权码在 D1 原子消费，重启后仍不可复用；scope 限于 events:subscribe，不改变原工具的认证。刷新工具已成功暴露 connect_phone_events 和 ChatGPT 原生 subscribe_to_events 工具。刷新仅更新目录，不改变 App 已登记的认证配置；原连接若显示“支持的授权方式：无”，需在 MCP 管理中改为 OAuth，不能编辑时另建同一 URL 的 OAuth 连接，保留原连接和旧任务。仅更新插件 ZIP 也不能修改已有 App 的远程连接配置。独立静态事件令牌仅供部署自检使用，不以此代替正式 OAuth 接入。
 
 生产使用 D1 保存订阅、签名密钥、事件与重试状态，避免 Render 免费实例部署后丢失。也支持显式 `MCP_EVENTS_SQLITE_PATH=/持久卷/events.sqlite`，供本地或已有持久卷使用；不会默认选择 Render 临时目录。无需新增付费磁盘。存储 Worker 使用 D1 binding，仅允许生成清单中的参数化 SQL；Render 不接触 Cloudflare 账户 API Token。直接 D1 REST 模式仍作为可选自部署配置保留。
 
@@ -69,7 +69,7 @@ Work 事件任务指令：
 6. 成功后应用上述三个传输替换，将正式订阅 `include_tests=false`，再设 server 的 `MCP_EVENTS_TEST_ONLY=false`；观察真实候选的队列消费。
 7. 确认真实事件闭环后才设 `SLACK_EVENTS_ENABLED=false`、暂停旧 Work「手机状态门铃」。保留原 Chat 门铃及其每小时兜底。不要删除旧队列历史和幂等记录。
 
-Render 管理连接和 My Workspace 已获用户确认，测试部署已上线。当前工具没有自定义 MCP 事件订阅或 App 重新扫描入口；浏览器也未登录 ChatGPT，需要在原插件管理页重新扫描、连接 OAuth，再验证真实后台任务。交互式 Work 的一次 run_now 调用返回 inline_run，已按原提示词只处理测试行，记录 outcome=native_test_consumed_inline_in_work；这不是原 Chat 唤醒成功的证据。旧 Chat 的既有后台独立运行记录仍存在，后台事件环境是否采用不同派发方式须单独实测，不据交互式调用推断其不可用。
+Render 管理连接和 My Workspace 已获用户确认，测试部署已上线。刷新后已经出现原生 subscribe_to_events 工具。一次正式订阅调用返回“Reconnect the selected app account to authorize event notifications, then retry.”，没有创建订阅。用户正完成 OAuth，需授权成功后再重试并验证真实后台任务。交互式 Work 的一次 run_now 调用返回 inline_run，已按原提示词只处理测试行，记录 outcome=native_test_consumed_inline_in_work；这不是原 Chat 唤醒成功的证据。旧 Chat 的既有后台独立运行记录仍存在，后台事件环境是否采用不同派发方式须单独实测，不据交互式调用推断其不可用。
 
 ## 本地验证
 
@@ -82,3 +82,7 @@ node --test events.test.js event-oauth.test.js
 ```
 
 覆盖原有 Slack 行为、筛选、D1 兼容的 SQLite 事务、重复入队、发送资格并发争抢、订阅规范化、签名/挑战失败、轮换、重试、重启恢复、过滤、到期、取消、SSRF 防护，以及真实 Node Streamable HTTP 的事件发现、认证和旧工具保留。网络回调接收器和 D1 存储在本地测试中为受控替身；不将这些结果当作真实 ChatGPT 端到端通过。
+
+## 授权页跳转修复（2026-12-03）
+
+旧授权页的 form-action 仅允许本站，Chromium 会阻止 POST 后跳转至 ChatGPT。现已显式允许已验证的 ChatGPT 回调；POST 成功后返回本站“授权完成”页面，再自动返回 ChatGPT，并提供明确链接，兼容已打开的旧表单。保留连接口令身份核验、CSRF、PKCE 和资源限定；不会开放匿名订阅。新增 HTTP 测试覆盖正确口令完整授权、错误口令及跨会话拒绝、成功页面与回调参数。该 HTTP 自检不替代用户浏览器或真实后台事件闭环。
