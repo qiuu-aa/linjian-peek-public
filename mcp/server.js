@@ -1222,6 +1222,11 @@ function makeServer(authorizedEvents = null) {
       has_url: Boolean(LINJIAN_URL_CANDIDATES.length),
       has_token: Boolean(LINJIAN_TOKEN),
       config_errors: configErrors,
+      mcp_transport: authorizedEvents === null ? "legacy_sse" : "streamable_http",
+      mcp_events: {
+        enabled: MCP_EVENTS_ENABLED && authorizedEvents !== null,
+        endpoint: eventOAuthOrigin ? `${eventOAuthOrigin}/mcp` : null
+      },
       health,
       has_latest: Boolean(latest),
       latest
