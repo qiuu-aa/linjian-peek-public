@@ -23,7 +23,9 @@ export function installEvents(server, { enabled, authorized, fetchBackend, oauth
     if (!authorized) return {
       isError: true,
       content: [{ type: "text", text: "请先连接手机事件通知。" }],
-      ...(oauthChallenge ? { _meta: { "mcp/www_authenticate": [oauthChallenge] } } : {}),
+      ...(oauthChallenge ? { _meta: { "mcp/www_authenticate": [
+        `${oauthChallenge}, error="insufficient_scope", error_description="Connect palm window event notifications"`,
+      ] } } : {}),
     };
     return { content: [{ type: "text", text: JSON.stringify({ authorized: true, event: "peeper.event.queued" }) }] };
   });

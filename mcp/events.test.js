@@ -73,6 +73,8 @@ test("real Streamable HTTP exposes events, preserves tools, and enforces authent
   const needsLink = await rpc("tools/call", { name: "connect_phone_events", arguments: {} }, false);
   assert.equal(needsLink.result.isError, true);
   assert.ok(needsLink.result._meta["mcp/www_authenticate"][0].includes("oauth-protected-resource"));
+  assert.ok(needsLink.result._meta["mcp/www_authenticate"][0].includes('error="insufficient_scope"'));
+  assert.ok(needsLink.result._meta["mcp/www_authenticate"][0].includes('error_description='));
   const linked = await rpc("tools/call", { name: "connect_phone_events", arguments: {} });
   assert.equal(JSON.parse(linked.result.content[0].text).authorized, true);
   const rejected = await rpc("events/subscribe", { name: "peeper.event.queued" });
