@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createEventOAuth } from "./event-oauth.js";
+import express from "express";
+import { once } from "node:events";
 
 function fixture() {
   const used = new Set();
@@ -46,4 +48,43 @@ test("OAuth rejects open redirects, unsigned clients, expired grants, and non-PK
   const client = oauth.register({ redirect_uris: ["https://chatgpt.com/connector/oauth/known-callback"] });
   assert.throws(() => oauth.authorization({ client_id: client.client_id, redirect_uri: "https://chatgpt.com/connector/oauth/known-callback",
     response_type: "code", resource: "https://palm.example/mcp", code_challenge_method: "plain", code_challenge: "a".repeat(43) }));
+});
+
+test("OAuth browser form authorizes only valid same-session credentials and permits the ChatGPT callback", async t => {
+  const oauth = fixture();
+  const app = express();
+  app.use(express.json());
+  oauth.mount(app);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+  const client = oauth.register({ redirect_uris: [redirect] });
+  const verifier = "a".repeat(64);
+  const query = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: "code",
+    resource: "https://palm.example/mcp", code_challenge_method: "S256",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"), state: "browser-state" });
+  const page = await fetch(`${url}/oauth/authorize?${query}`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("Content-Security-Policy"), /form-action 'self' https:\/\/chatgpt\.com;/);
+  const cookie = page.headers.get("Set-Cookie").split(";")[0];
+  const html = await page.text();
+  const context = /name="context" value="([^"]+)"/.exec(html)[1];
+  async function submit(password, session = cookie) {
+    return fetch(url + "/oauth/authorize", { method: "POST", redirect: "manual",
+      headers: { Cookie: session }, body: new URLSearchParams({ context, password }) });
+  }
+  for (const rejected of [await submit("wrong"), await submit("test-only-password", "")]) {
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.headers.get("Location"), null);
+  }
+  const accepted = await submit("test-only-password");
+  assert.equal(accepted.status, 303);
+  const callback = new URL(accepted.headers.get("Location"));
+  assert.equal(callback.origin, "https://chatgpt.com");
+  assert.equal(callback.searchParams.get("state"), "browser-state");
+  const tokens = await oauth.exchange({ grant_type: "authorization_code", client_id: client.client_id,
+    redirect_uri: redirect, resource: "https://palm.example/mcp", code_verifier: verifier, code: callback.searchParams.get("code") });
+  assert.equal(oauth.authorized(tokens.access_token), true);
 });

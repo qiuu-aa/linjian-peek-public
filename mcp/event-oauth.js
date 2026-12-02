@@ -91,7 +91,9 @@ export function createEventOAuth({ origin, key, verifyPassword, consumeCode }) {
         const nonce = randomBytes(24).toString("hex");
         const form = sign("form", { grant, nonce }, 600);
         res.setHeader("Cache-Control", "no-store");
-        res.setHeader("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'");
+        // Chromium applies form-action to the 303 callback as well as the POST.
+        // All registered redirects are validated ChatGPT callbacks above.
+        res.setHeader("Content-Security-Policy", "default-src 'none'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'");
         res.setHeader("Set-Cookie", `peeper_oauth_csrf=${nonce}; Path=/oauth/authorize; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
         res.type("html").send(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>授权掌心窗事件</title><h1>授权掌心窗事件订阅</h1><p>允许 ChatGPT 接收已筛选的手机事件，唤醒原有 Chat 门铃。</p><form method="post" action="/oauth/authorize"><input type="hidden" name="context" value="${form}"><label>掌心窗连接口令 <input type="password" name="password" autocomplete="current-password" required></label><button type="submit">授权事件订阅</button></form></html>`);
       } catch { res.status(400).type("text").send("无效的授权请求"); }
