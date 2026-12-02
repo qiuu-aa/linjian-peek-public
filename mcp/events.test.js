@@ -41,6 +41,7 @@ test("real Streamable HTTP exposes events, preserves tools, and enforces authent
   await new Promise(resolve => probe.close(resolve));
   const child = spawn(process.execPath, ["server.js"], { cwd: import.meta.dirname, env: {
     ...process.env, PORT: String(port), MCP_EVENTS_ENABLED: "true", LINJIAN_TOKEN: token,
+    MCP_EVENTS_PUBLIC_ORIGIN: "https://palm-window-test.example",
     LINJIAN_URL: `http://127.0.0.1:${backend.address().port}`,
   }, stdio: "ignore" });
   t.after(async () => { child.kill(); await once(child, "exit"); });
@@ -65,13 +66,22 @@ test("real Streamable HTTP exposes events, preserves tools, and enforces authent
   assert.ok(initialized.result.capabilities.tools);
   const listed = await rpc("events/list");
   assert.equal(listed.result.events[0].name, "peeper.event.queued");
-  const unauthorized = await rpc("events/list", {}, false);
+  const publicCatalog = await rpc("events/list", {}, false);
+  assert.equal(publicCatalog.result.events[0].name, "peeper.event.queued");
+  const unauthorized = await rpc("events/subscribe", {}, false);
   assert.equal(unauthorized.error.code, -32001);
+  const needsLink = await rpc("tools/call", { name: "connect_phone_events", arguments: {} }, false);
+  assert.equal(needsLink.result.isError, true);
+  assert.ok(needsLink.result._meta["mcp/www_authenticate"][0].includes("oauth-protected-resource"));
+  const linked = await rpc("tools/call", { name: "connect_phone_events", arguments: {} });
+  assert.equal(JSON.parse(linked.result.content[0].text).authorized, true);
   const rejected = await rpc("events/subscribe", { name: "peeper.event.queued" });
   assert.equal(rejected.error.code, -32015);
   assert.equal(rejected.error.data.reason, "challenge_failed");
   const tools = await rpc("tools/list");
   assert.ok(tools.result.tools.some(tool => tool.name === "get_activity_events"));
   assert.ok(tools.result.tools.some(tool => tool.name === "send_notification"));
-  assert.equal(requests.length, 2);
+  const connectTool = tools.result.tools.find(tool => tool.name === "connect_phone_events");
+  assert.deepEqual(connectTool._meta.securitySchemes, [{ type: "oauth2", scopes: ["events:subscribe"] }]);
+  assert.equal(requests.length, 3);
 });

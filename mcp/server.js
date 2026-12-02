@@ -1035,7 +1035,8 @@ function makeWalletTakeoutServer() {
 
 function makeServer(authorizedEvents = null) {
   const server = new McpServer({ name: "掌心窗", version: "0.3.9.0" });
-  installEvents(server, { enabled: MCP_EVENTS_ENABLED && authorizedEvents !== null, authorized: authorizedEvents, fetchBackend: linjianFetch });
+  installEvents(server, { enabled: MCP_EVENTS_ENABLED && authorizedEvents !== null, authorized: authorizedEvents,
+    fetchBackend: linjianFetch, oauthChallenge: eventOAuthChallenge });
   const commandBackedTools = new Set([
     "peek_screen", "get_screen_nodes", "tap_text", "input_text", "draft_xhs_comment", "xhs_comment", "send_visible_comment_after_confirmation",
     "add_guardian_calendar_event", "care_action", "trigger_guidian", "mark_guidian_returned",
@@ -2278,7 +2279,9 @@ app.post("/mcp", async (req, res) => {
   try {
     const eventAuth = eventAuthorized(req.headers, MCP_EVENTS_SUBSCRIPTION_TOKEN)
       || Boolean(eventOAuth?.authorized(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "")));
-    if (MCP_EVENTS_ENABLED && String(req.body?.method || "").startsWith("events/") && !eventAuth && eventOAuthChallenge) {
+    const requests = Array.isArray(req.body) ? req.body : [req.body];
+    const protectedEventRequest = requests.some(message => ["events/subscribe", "events/unsubscribe"].includes(message?.method));
+    if (MCP_EVENTS_ENABLED && protectedEventRequest && !eventAuth && eventOAuthChallenge) {
       res.setHeader("WWW-Authenticate", eventOAuthChallenge);
       return res.status(401).json({ jsonrpc: "2.0", id: req.body?.id ?? null, error: { code: -32001, message: "Event subscription authentication required" } });
     }

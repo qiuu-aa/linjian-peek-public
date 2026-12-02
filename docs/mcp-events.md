@@ -27,7 +27,7 @@ Render 的 Python server 需要以下环境变量。令牌只填在部署平台�
 
 Node MCP 服务新增 `MCP_EVENTS_ENABLED=true`、`MCP_EVENTS_PUBLIC_ORIGIN`（原 MCP 公网 origin）和独立的 `MCP_EVENTS_SUBSCRIPTION_TOKEN`（OAuth 签名密钥）。继续复用原 `LINJIAN_URL`、`LINJIAN_TOKEN` 和 `/mcp` 地址。
 
-插件的正式连接使用 OAuth 2.1：发现文档、DCR、授权码 + S256 PKCE、短期访问令牌与刷新均已实现；授权页用现有掌心窗连接口令确认。授权码在 D1 原子消费，重启后仍不可复用；scope 限于 events:subscribe，不改变原工具的认证。仅更新插件 ZIP 不能修改已有 App 的远程连接配置；应在原插件管理页重新扫描并使用 OAuth。独立静态事件令牌仅供部署自检使用，不以此代替正式 OAuth 接入。
+刷新可匿名读取公开事件目录，创建/取消订阅仍需 OAuth。新增 connect_phone_events 工具声明 events:subscribe scope，并在未连接时返回标准 mcp/www_authenticate 元数据，由 ChatGPT 显示授权入口。插件的正式连接使用 OAuth 2.1：发现文档、DCR、授权码 + S256 PKCE、短期访问令牌与刷新均已实现；授权页用现有掌心窗连接口令确认。授权码在 D1 原子消费，重启后仍不可复用；scope 限于 events:subscribe，不改变原工具的认证。仅更新插件 ZIP 不能修改已有 App 的远程连接配置；应在原插件管理页重新扫描并使用 OAuth。独立静态事件令牌仅供部署自检使用，不以此代替正式 OAuth 接入。
 
 生产使用 D1 保存订阅、签名密钥、事件与重试状态，避免 Render 免费实例部署后丢失。也支持显式 `MCP_EVENTS_SQLITE_PATH=/持久卷/events.sqlite`，供本地或已有持久卷使用；不会默认选择 Render 临时目录。无需新增付费磁盘。存储 Worker 使用 D1 binding，仅允许生成清单中的参数化 SQL；Render 不接触 Cloudflare 账户 API Token。直接 D1 REST 模式仍作为可选自部署配置保留。
 

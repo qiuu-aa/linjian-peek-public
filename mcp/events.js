@@ -9,13 +9,29 @@ export function eventAuthorized(headers, token) {
   return expected.length > 0 && supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
-export function installEvents(server, { enabled, authorized, fetchBackend }) {
+export function installEvents(server, { enabled, authorized, fetchBackend, oauthChallenge }) {
   if (!enabled) return;
   // The SDK permits custom capabilities and methods; tools keep their existing transport.
   server.server.registerCapabilities({ events: {} });
+  server.registerTool("connect_phone_events", {
+    title: "连接手机事件通知",
+    description: "连接掌心窗原生事件通知，供 Work 订阅已筛选的手机事件。",
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+    _meta: { securitySchemes: [{ type: "oauth2", scopes: ["events:subscribe"] }] },
+  }, async () => {
+    if (!authorized) return {
+      isError: true,
+      content: [{ type: "text", text: "请先连接手机事件通知。" }],
+      ...(oauthChallenge ? { _meta: { "mcp/www_authenticate": [oauthChallenge] } } : {}),
+    };
+    return { content: [{ type: "text", text: JSON.stringify({ authorized: true, event: "peeper.event.queued" }) }] };
+  });
   for (const method of ["events/list", "events/subscribe", "events/unsubscribe"]) {
     server.server.setRequestHandler(z.object({ method: z.literal(method), params: z.unknown().optional() }), async (request) => {
-      if (!authorized) throw new McpError(-32001, "Event subscriptions require the configured palm-window token");
+      // Public definitions contain no phone records or subscription credentials.
+      // Subscription creation and cancellation always require the linked identity.
+      if (!authorized && method !== "events/list") throw new McpError(-32001, "Event subscriptions require the configured palm-window token");
       const response = await fetchBackend("/api/mcp-events/rpc", {
         method: "POST", timeout_ms: 35000,
         headers: { "Content-Type": "application/json" },
