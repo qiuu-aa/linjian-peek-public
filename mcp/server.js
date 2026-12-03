@@ -1893,6 +1893,14 @@ function makeServer(authorizedEvents = null) {
       outgoing.package = target.package;
       if (!target.app && !target.package) return missingAppTargetResult(action);
     }
+    if (action.startsWith("chat_doorbell_")) {
+      const response = await linjianFetch("/api/command", {
+        method: "POST", timeout_ms: 35000,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...outgoing, payload: outgoing })
+      });
+      return textResult(await response.json());
+    }
     const result = await postCommand({ ...outgoing, payload: outgoing });
     return { content: [{ type: "text", text: JSON.stringify({ ...result, safety_note: "命令已排队，手机执行器下一次轮询时执行。若需要实时确认结果，请稍后读取命令状态或查看掌心窗调试日志。" }, null, 2) }] };
   });

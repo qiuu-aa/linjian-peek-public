@@ -27,9 +27,11 @@ from urllib.request import Request, urlopen
 try:
     from .event_policy import admit_event, correlation_id
     from .mcp_events import Events, EventError
+    from .chat_doorbell import Doorbell
 except ImportError:  # Direct `python linjian_server.py` execution.
     from event_policy import admit_event, correlation_id
     from mcp_events import Events, EventError
+    from chat_doorbell import Doorbell
 
 DEFAULT_PORT = 8513
 DEFAULT_KEEP = 3
@@ -350,6 +352,16 @@ class State:
         self.activity_lock = Lock()
         self.activity_events = self._load_activity_events()
         self.mcp_events = Events.from_env(self.data_dir, self.token)
+        self.chat_doorbell = None
+        if self.mcp_events is not None and os.environ.get("CHAT_DOORBELL_ENABLED", "false").lower() == "true":
+            self.chat_doorbell = Doorbell(self.mcp_events.store, self.queue_chat_notification, DEFAULT_DEVICE)
+            Thread(target=self.chat_doorbell.run, name="chat-free-planner", daemon=True).start()
+
+    def queue_chat_notification(self, cmd):
+        with self.commands_lock:
+            self.commands.append(cmd)
+            self.command_history[cmd["id"]] = dict(cmd)
+
 
     def _load_activity_events(self) -> list[dict]:
         try:
@@ -820,6 +832,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/command":
             if not self._require_token(): return
             data = self._read_json()
+            if str(data.get("action", "")).startswith("chat_doorbell_"):
+                if self.state.chat_doorbell is None:
+                    self._json(503, {"ok":False,"error":"Chat doorbell backend is not enabled"}); return
+                try:
+                    args = json.loads(data.get("text") or "{}")
+                    result = self.state.chat_doorbell.rpc(data["action"], args)
+                    self.state.chat_doorbell_failures = 0
+                    self.state.chat_doorbell_alerted = False
+                    self._json(200, result)
+                except (ValueError, KeyError, TypeError):
+                    self._json(400, {"ok":False,"error":"Invalid chat doorbell request"})
+                except Exception:
+                    count = getattr(self.state, "chat_doorbell_failures", 0) + 1
+                    self.state.chat_doorbell_failures = count
+                    alert = count >= 3 and not getattr(self.state, "chat_doorbell_alerted", False)
+                    if alert: self.state.chat_doorbell_alerted = True
+                    self._json(200, {"ok":False,"error":"Chat doorbell storage unavailable","alert_user":alert,"consecutive_failures":count})
+                return
             cmd = make_command(data.get("device_id") or DEFAULT_DEVICE, data.get("action") or "noop", data.get("app") or "", data.get("package") or "", data.get("payload") or data)
             action = cmd.get("action") or "noop"
             app_name = cmd.get("app") or (cmd.get("payload") or {}).get("app") or ""
@@ -860,6 +890,11 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json()
             cid = data.get("command_id") or data.get("id") or ""
             completed_cmd = None
+            if self.state.chat_doorbell is not None:
+                try:
+                    self.state.chat_doorbell.phone_report(cid, bool(data.get("ok")), data.get("result", ""))
+                except Exception:
+                    sys.stderr.write("[chat-doorbell] phone acknowledgement persistence failed\n")
             with self.state.commands_lock:
                 cmd = self.state.command_history.get(cid)
                 if cmd is not None:
