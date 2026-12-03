@@ -182,10 +182,9 @@ def webhook_post(url, body, headers, allowed_hosts=()):
 
 
 class Events:
-    def __init__(self, store, owner, *, device_id="android-phone", transport=webhook_post, allowed_hosts=(), test_only=False):
+    def __init__(self, store, owner, *, device_id="android-phone", transport=webhook_post, allowed_hosts=()):
         self.store, self.owner, self.device_id = store, owner, device_id
         self.transport, self.allowed_hosts = transport, tuple(allowed_hosts)
-        self.test_only = test_only
         self.changed = threading.Event()
         self.stopped = threading.Event()
 
@@ -203,8 +202,7 @@ class Events:
         store.migrate()
         owner = hashlib.sha256(token.encode()).hexdigest()
         instance = cls(store, owner, device_id=os.environ.get("LINJIAN_DEFAULT_DEVICE", "android-phone"),
-                       allowed_hosts=filter(None, os.environ.get("MCP_EVENTS_CALLBACK_HOSTS", "").split(",")),
-                       test_only=os.environ.get("MCP_EVENTS_TEST_ONLY", "true").lower() not in ("0", "false"))
+                       allowed_hosts=filter(None, os.environ.get("MCP_EVENTS_CALLBACK_HOSTS", "").split(",")))
         threading.Thread(target=instance.run, name="mcp-event-outbox", daemon=True).start()
         return instance
 
@@ -319,8 +317,6 @@ class Events:
             return False
         metadata = event.get("metadata_json") or {}
         metadata = metadata if isinstance(metadata, dict) else {}
-        if self.test_only and metadata.get("is_test") is not True:
-            return False
         if metadata.get("local_only"):
             return False
         now = time.time()

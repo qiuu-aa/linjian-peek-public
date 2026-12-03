@@ -1,6 +1,6 @@
-# PEEPER_EVENT 候选过滤（candidate-v2）
+# 手机候选过滤（candidate-v2）
 
-v0.3.9.1 日常随机敲敲的设置、持久化和任务提示词补丁见 [casual-random-knock.md](casual-random-knock.md)。固定分级熬夜规则不增加设置入口。
+v0.3.9.1 日常随机敲敲的设置与持久化见 [casual-random-knock.md](casual-random-knock.md)。固定分级熬夜规则不增加设置入口。
 
 ## 完整链路与过滤位置
 
@@ -15,11 +15,11 @@ Android AccessibilityEvent
   -> POST /api/activity/events
   -> server/event_policy.py 或 Cloudflare Worker admission              旧客户端兜底
   -> server activity_events
-  -> 外部 Slack / PEEPER_EVENT 转发器（只应消费 accepted=true 的候选）
-  -> ChatGPT Work 条件任务
+  -> Render 写入原生事件队列与 outbox
+  -> 原生 MCP Events → Work 唤醒原 Chat
 ```
 
-仓库内没有 Slack Webhook 实现；Android 的 POST 是当前代码中最早、也最可靠的 Slack 上游边界。新客户端不再上传普通原始前台切换。Python server 与 Cloudflare Worker 还会拒绝旧客户端的未聚合 `app_open`、系统/辅助界面、ChatGPT 打开和空 `phone_activity`，拒绝响应为 HTTP 202、`accepted=false`、`rule=<规则>`。
+Android 负责上传经过聚合的候选。新客户端不再上传普通原始前台切换。Python server 与 Cloudflare Worker 还会拒绝旧客户端的未聚合 `app_open`、系统/辅助界面、ChatGPT 打开和空 `phone_activity`，拒绝响应为 HTTP 202、`accepted=false`、`rule=<规则>`。
 
 本机轨迹与上传候选已经分离。`ActivityEventStore` 仍保存原始包变化，包括系统设置和照片选择器，但这些记录带 `action=foreground_observed_local`、`metadata_json.local_only=true`，不会走网络上传。
 
@@ -39,9 +39,9 @@ Android AccessibilityEvent
 
 固定时间窗口也集中在 `EventPolicyConfig`：Asia/Shanghai、早晨 06:00–11:00、下午 13:00–18:00、深夜 23:30–06:00、午饭 11:30–13:30、晚饭 17:30–20:00。饭点不增加轮询，只在下一次有效前台活动时判断。
 
-深夜候选采用同一活跃会话内的分级提醒：持续 10 分钟产生第 1 级（soft），累计 30 分钟产生第 2 级（firm），累计 60 分钟进入第 3 级（strict），之后每 30 分钟继续产生 strict 候选。候选在打开 ChatGPT、息屏、离开深夜窗口或无障碍服务重连时停止；之后重新打开其他有效 App 会开启新会话。Slack 消息包含 `late_night_stage`、`reminder_tone` 和 `session_minutes`，下游可据此逐步收紧语气。
+深夜候选采用同一活跃会话内的分级提醒：持续 10 分钟产生第 1 级（soft），累计 30 分钟产生第 2 级（firm），累计 60 分钟进入第 3 级（strict），之后每 30 分钟继续产生 strict 候选。候选在打开 ChatGPT、息屏、离开深夜窗口或无障碍服务重连时停止；之后重新打开其他有效 App 会开启新会话。原生队列记录包含 `late_night_stage`、`reminder_tone` 和 `session_minutes`，下游可据此逐步收紧语气。
 
-活动上传和 Slack 转发均不维护失败重试队列。断网期间发送失败的旧提醒不会在恢复网络后补发；若用户仍持续活跃，只会发送下一个到点的最新阶段。
+Android 不补发断网时未上传的旧提醒。后端只在事件有效期内重试已入队的原生回调。
 
 ## 包名分类
 
@@ -70,7 +70,7 @@ Android AccessibilityEvent
 - `meal_window_candidate`
 - `metric_threshold_candidate`
 
-它们只是让下游模型获得一次判断机会，不携带固定提醒文案或屏幕正文。下游迁移时应允许这些类型，并继续忽略任何 `metadata_json.local_only=true` 的记录。对 `/api/activity/events` 做 Slack 转发的组件必须只转发 `accepted=true` 的请求/已保存事件，不能对 HTTP 202 的拒绝请求触发 Work 条件任务。
+它们只是让下游模型获得一次判断机会，不携带固定提醒文案或屏幕正文。后端只为通过筛选的候选入队，拒绝的请求和 `metadata_json.local_only=true` 的记录不会触发 Work。
 
 `phone_activity` 只有同时存在明确 `action` 或 `metadata_json.subtype` 才能上传。共同窗语和重要日历编辑保留；一分钟内的连续编辑使用 correlation ID 合并。电量、屏幕时间等数值只有调用 `recordThresholdMetric` 且跨越配置阈值时才形成候选。
 
@@ -80,8 +80,8 @@ Android AccessibilityEvent
 
 | 场景 | 旧行为 | candidate-v2 |
 |---|---|---|
-| App -> Launcher/System UI -> 原 App | 每次包变化都上传 | 本地保留，Slack 0 条 |
-| App -> 照片选择器停留 -> 原 App | 选择器可能独立上传 | 附属操作，本地保留，Slack 0 条 |
+| App -> Launcher/System UI -> 原 App | 每次包变化都上传 | 本地保留，上传 0 条 |
+| App -> 照片选择器停留 -> 原 App | 选择器可能独立上传 | 附属操作，本地保留，上传 0 条 |
 | 多个有效 App 来回切换 | 逐条上传 | 5 分钟结束最多一条；首尾相同为 0 条 |
 | 打开 ChatGPT | `app_open` | 只更新状态，本身 0 条 |
 | 空 `phone_activity` | 直接上传 | 本地保存并记录 `suppressed_unknown_phone_activity` |

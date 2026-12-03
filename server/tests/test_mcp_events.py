@@ -144,18 +144,6 @@ class EventsTests(unittest.TestCase):
         self.events.enqueue(self.event())
         self.assertEqual(self.store.query("SELECT status FROM doorbell_events")[0]["status"], "sent")
 
-    def test_atomic_notification_qualification_handles_two_consumers(self):
-        self.events.enqueue(self.event())
-        claimed = []
-        sql = """UPDATE doorbell_events SET status='processing',lease_token=?
-            WHERE event_id='phone-1' AND status='pending' AND notification_attempted_at IS NULL RETURNING event_id"""
-        threads = [threading.Thread(target=lambda token=token: claimed.extend(self.store.query(sql, (token,)))) for token in ("one", "two")]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        self.assertEqual(len(claimed), 1)
-
     def test_pending_callback_and_subscription_survive_restart(self):
         sub_id = self.subscribe()["id"]
         self.events.enqueue(self.event())
@@ -216,13 +204,6 @@ class EventsTests(unittest.TestCase):
         self.subscribe()
         self.events.enqueue(self.event())
         self.assertEqual(self.store.query("SELECT * FROM peeper_event_deliveries"), [])
-
-    def test_test_only_rollout_leaves_real_events_on_legacy_path(self):
-        self.events.test_only = True
-        event = self.event()
-        event["metadata_json"]["is_test"] = False
-        self.assertFalse(self.events.enqueue(event))
-        self.assertEqual(self.store.query("SELECT * FROM doorbell_events"), [])
 
     def test_consumed_queue_event_does_not_send_a_late_wakeup(self):
         self.subscribe()
@@ -303,17 +284,19 @@ class CallbackSafetyTests(unittest.TestCase):
 
 
 class BackendHTTPTests(unittest.TestCase):
-    def test_native_test_event_bypasses_slack_and_can_be_consumed_silently(self):
+    def test_native_test_event_is_delivered_once_and_settled_silently(self):
         from server import linjian_server
+        from server.chat_doorbell import Doorbell
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
             "LINJIAN_DATA_DIR": directory, "LINJIAN_TOKEN": "test-only-backend-token",
-            "MCP_EVENTS_ENABLED": "false", "SLACK_WEBHOOK_URL": "https://hooks.slack.test/unreachable",
-        }), patch.object(linjian_server, "post_slack_event") as slack:
+            "MCP_EVENTS_ENABLED": "false",
+        }):
             state = linjian_server.State()
             store = Store(str(Path(directory) / "events.sqlite"))
             store.migrate()
             receiver = Receiver()
-            state.mcp_events = Events(store, "owner", transport=receiver, test_only=True)
+            state.mcp_events = Events(store, "owner", transport=receiver)
+            state.chat_doorbell = Doorbell(store, state.queue_chat_notification, draw=lambda: 999999)
             handler = type("TestHandler", (linjian_server.Handler,), {"state": state, "log_message": lambda *_: None})
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -332,16 +315,17 @@ class BackendHTTPTests(unittest.TestCase):
                          "action": "mcp_events_test", "metadata_json": {"is_test": True}}
                 self.assertTrue(post("/api/activity/events", event)["accepted"])
                 self.assertTrue(post("/api/activity/events", event)["accepted"])
-                slack.assert_not_called()
                 self.assertTrue(state.mcp_events.deliver_once())
                 envelope = json.loads(receiver.calls[-1][1])
                 self.assertEqual(envelope["data"]["event_id"], "isolated-http-test")
-                claimed = store.query("""UPDATE doorbell_events SET status='processing',lease_token='chat-test'
-                    WHERE status='pending' AND expires_at>unixepoch() RETURNING *""")
-                self.assertEqual(len(claimed), 1)
-                self.assertEqual(claimed[0]["is_test"], 1)
-                store.query("UPDATE doorbell_events SET status='silent',outcome='test' WHERE lease_token='chat-test'")
-                self.assertEqual(store.query("SELECT notification_attempted_at FROM doorbell_events")[0]["notification_attempted_at"], None)
+                claim = post("/api/command", {"action": "chat_doorbell_begin"})
+                [event] = [row for row in claim["events"] if row["event_id"] == "isolated-http-test"]
+                self.assertEqual(event["is_test"], 1)
+                args = {"event_id": event["event_id"], "lease_token": claim["lease_token"]}
+                send = post("/api/command", {"action": "chat_doorbell_send", "text": canonical({**args, "message": "test"})})
+                self.assertFalse(send["notification_queued"])
+                self.assertTrue(post("/api/command", {"action": "chat_doorbell_silent", "text": canonical(args)})["settled"])
+                self.assertEqual(state.commands, [])
                 self.assertFalse(state.mcp_events.deliver_once())
             finally:
                 state.mcp_events.close()

@@ -19,8 +19,8 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock, Thread, Timer
-from urllib.error import HTTPError, URLError
+from threading import Lock, Thread
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
@@ -39,10 +39,6 @@ MAX_UPLOAD_BYTES = 24 * 1024 * 1024
 VERSION = "0.3.9.0"
 DEFAULT_DEVICE = os.environ.get("LINJIAN_DEFAULT_DEVICE", "android-phone")
 ACTIVITY_EVENT_LIMIT = 500
-SLACK_WEBHOOK_TIMEOUT_SECONDS = 5
-SLACK_API_POST_MESSAGE_URL = "https://slack.com/api/chat.postMessage"
-DEFAULT_SLACK_EVENT_DEBOUNCE_SECONDS = 45.0
-DEFAULT_SLACK_EVENT_MIN_INTERVAL_SECONDS = 120.0
 
 ERR_BAD_TOKEN = "LINJIAN_ERR_BAD_TOKEN"
 ERR_NO_IMAGE = "LINJIAN_ERR_NO_IMAGE"
@@ -219,99 +215,6 @@ def activity_type_for_action(action: str) -> str:
     return "command"
 
 
-def _slack_field(value: object) -> str:
-    """Keep the line-oriented event format parseable."""
-    return str(value or "").replace("\r", " ").replace("\n", " ").strip()
-
-
-def slack_event_text(event: dict) -> str:
-    metadata = event.get("metadata_json") or {}
-    if not isinstance(metadata, dict):
-        metadata = {}
-    fields = (
-        ("type", event.get("type")),
-        ("source", event.get("source")),
-        ("action", event.get("action")),
-        ("app", event.get("app_name")),
-        ("package", event.get("package_name")),
-        ("previous_package", metadata.get("previous_package")),
-        ("from_package", metadata.get("from_package")),
-        ("to_package", metadata.get("to_package")),
-        ("transition_count", metadata.get("transition_count")),
-        ("window_seconds", metadata.get("window_seconds")),
-        ("late_night_stage", metadata.get("late_night_stage")),
-        ("reminder_tone", metadata.get("reminder_tone")),
-        ("session_minutes", metadata.get("session_minutes")),
-        ("occurred_at", event.get("created_at")),
-        ("event_id", event.get("id")),
-    )
-    if event.get("action") == "casual_random_knock":
-        fields += tuple((key, metadata.get(key)) for key in (
-            "knock_index", "plan_total", "requested_count", "planned_at", "actual_at",
-            "delay_minutes", "package_category", "expires_at_ms",
-        ))
-    return "PEEPER_EVENT\n" + "\n".join(f"{key}={_slack_field(value)}" for key, value in fields)
-
-
-def _read_slack_response(request: Request) -> bytes:
-    with urlopen(request, timeout=SLACK_WEBHOOK_TIMEOUT_SECONDS) as response:
-        # Reading the small response lets urllib finish/close the request cleanly.
-        return response.read(4096)
-
-
-def post_slack_event(
-    event: dict,
-    user_token: str = "",
-    bot_token: str = "",
-    channel_id: str = "",
-    webhook_url: str = "",
-) -> None:
-    if event.get("action") == "casual_random_knock" and not admit_event(event)[0]:
-        # A worker may start after admission; never deliver a now-expired target.
-        return
-    text = slack_event_text(event)
-    api_token = user_token or bot_token
-    if api_token and channel_id:
-        payload = json.dumps({"channel": channel_id, "text": text}, ensure_ascii=False).encode("utf-8")
-        request = Request(
-            SLACK_API_POST_MESSAGE_URL,
-            data=payload,
-            headers={
-                "Authorization": f"Bearer {api_token}",
-                "Content-Type": "application/json; charset=utf-8",
-            },
-            method="POST",
-        )
-        raw = _read_slack_response(request)
-        try:
-            result = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError("Slack API returned an invalid response") from exc
-        if not isinstance(result, dict) or not result.get("ok"):
-            error = _slack_field(result.get("error") if isinstance(result, dict) else "unknown_error")
-            raise RuntimeError(f"Slack API rejected the message: {error or 'unknown_error'}")
-        return
-
-    if not webhook_url:
-        raise RuntimeError("Slack forwarding is not configured")
-
-    payload = json.dumps({"text": text}, ensure_ascii=False).encode("utf-8")
-    request = Request(
-        webhook_url,
-        data=payload,
-        headers={"Content-Type": "application/json; charset=utf-8"},
-        method="POST",
-    )
-    _read_slack_response(request)
-
-
-def _nonnegative_env_float(name: str, default: float) -> float:
-    try:
-        return max(0.0, float(os.environ.get(name, default)))
-    except (TypeError, ValueError):
-        return default
-
-
 class State:
     def __init__(self) -> None:
         here = Path(__file__).resolve().parent
@@ -321,21 +224,6 @@ class State:
         self.host = os.environ.get("LINJIAN_HOST", "0.0.0.0")
         self.keep = int(os.environ.get("LINJIAN_KEEP", DEFAULT_KEEP))
         self.hook = os.environ.get("LINJIAN_HOOK", "").strip()
-        self.slack_user_token = os.environ.get("SLACK_USER_TOKEN", "").strip()
-        self.slack_bot_token = os.environ.get("SLACK_BOT_TOKEN", "").strip()
-        self.slack_channel_id = os.environ.get("SLACK_CHANNEL_ID", "").strip()
-        self.slack_webhook_url = os.environ.get("SLACK_WEBHOOK_URL", "").strip()
-        self.slack_events_enabled = os.environ.get("SLACK_EVENTS_ENABLED", "true").lower() not in ("0", "false")
-        self.slack_event_debounce_seconds = _nonnegative_env_float(
-            "SLACK_EVENT_DEBOUNCE_SECONDS", DEFAULT_SLACK_EVENT_DEBOUNCE_SECONDS
-        )
-        self.slack_event_min_interval_seconds = _nonnegative_env_float(
-            "SLACK_EVENT_MIN_INTERVAL_SECONDS", DEFAULT_SLACK_EVENT_MIN_INTERVAL_SECONDS
-        )
-        self.slack_forward_lock = Lock()
-        self.slack_pending_event: dict | None = None
-        self.slack_forward_timer: Timer | None = None
-        self.slack_last_sent_at = 0.0
         data_dir = os.environ.get("LINJIAN_DATA_DIR", str(here / "data"))
         self.data_dir = Path(data_dir).resolve()
         self.shots_dir = self.data_dir / "screenshots"
@@ -353,6 +241,8 @@ class State:
         self.activity_events = self._load_activity_events()
         self.mcp_events = Events.from_env(self.data_dir, self.token)
         self.chat_doorbell = None
+        self.chat_doorbell_storage_lock = Lock()
+        self.chat_doorbell_storage_failures = 0
         if self.mcp_events is not None and os.environ.get("CHAT_DOORBELL_ENABLED", "false").lower() == "true":
             self.chat_doorbell = Doorbell(self.mcp_events.store, self.queue_chat_notification, DEFAULT_DEVICE)
             Thread(target=self.chat_doorbell.run, name="chat-free-planner", daemon=True).start()
@@ -379,7 +269,6 @@ class State:
         temp.replace(self.activity_path)
 
     def add_activity_event(self, data: dict, dedupe_seconds: int = 0) -> dict:
-        created = False
         with self.activity_lock:
             event_id = clip_text(str(data.get("id") or ""), 100) or str(uuid.uuid4())
             previous = next((e for e in self.activity_events if e.get("id") == event_id), None)
@@ -430,100 +319,14 @@ class State:
                     del self.activity_events[ACTIVITY_EVENT_LIMIT:]
                     self.save_activity_events()
                     saved = dict(entry)
-                    created = True
             else:
                 self.activity_events.insert(0, entry)
                 del self.activity_events[ACTIVITY_EVENT_LIMIT:]
                 self.save_activity_events()
                 saved = dict(entry)
-                created = True
-        if created:
-            self._forward_activity_event(saved)
         if self.mcp_events is not None:
             self.mcp_events.enqueue(saved)
         return saved
-
-    def _forward_activity_event(self, event: dict) -> None:
-        if (self.mcp_events is not None and isinstance(event.get("metadata_json"), dict)
-                and event["metadata_json"].get("is_test") is True
-                and event.get("action") == "mcp_events_test"):
-            return
-        configured = bool(
-            ((self.slack_user_token or self.slack_bot_token) and self.slack_channel_id)
-            or self.slack_webhook_url
-        )
-        if not self.slack_events_enabled or not configured or event.get("source") != "phone":
-            return
-
-        # Keep the Slack boundary safe even for internal/legacy callers that invoke
-        # add_activity_event directly instead of going through the HTTP admission guard.
-        accepted, rule = admit_event(event)
-        if not accepted:
-            sys.stderr.write(
-                f"[event-policy] rule={rule} type={str(event.get('type') or '')[:40]} "
-                f"package={str(event.get('package_name') or '')[:120]}\n"
-            )
-            return
-
-        is_noisy_app_switch = (
-            event.get("type") == "app_open" and event.get("action") == "foreground_changed"
-        )
-        if not is_noisy_app_switch:
-            self._start_slack_delivery(event)
-            return
-
-        start_now = False
-        with self.slack_forward_lock:
-            self.slack_pending_event = dict(event)
-            if self.slack_forward_timer is not None:
-                self.slack_forward_timer.cancel()
-
-            cooldown = max(
-                0.0,
-                self.slack_last_sent_at + self.slack_event_min_interval_seconds - time.monotonic(),
-            )
-            delay = max(self.slack_event_debounce_seconds, cooldown)
-            if delay <= 0:
-                self.slack_forward_timer = None
-                start_now = True
-            else:
-                timer = Timer(delay, self._flush_pending_slack_event)
-                timer.daemon = True
-                self.slack_forward_timer = timer
-                timer.start()
-
-        if start_now:
-            self._flush_pending_slack_event()
-
-    def _flush_pending_slack_event(self) -> None:
-        with self.slack_forward_lock:
-            event = self.slack_pending_event
-            self.slack_pending_event = None
-            self.slack_forward_timer = None
-        if event is not None:
-            self._start_slack_delivery(event)
-
-    def _start_slack_delivery(self, event: dict) -> None:
-
-        def deliver() -> None:
-            try:
-                post_slack_event(
-                    event,
-                    user_token=self.slack_user_token,
-                    bot_token=self.slack_bot_token,
-                    channel_id=self.slack_channel_id,
-                    webhook_url=self.slack_webhook_url,
-                )
-                with self.slack_forward_lock:
-                    self.slack_last_sent_at = time.monotonic()
-            except Exception as exc:
-                # Do not expose Slack credentials or affect the saved event.
-                sys.stderr.write(f"Slack event forwarding failed ({type(exc).__name__}).\n")
-
-        try:
-            Thread(target=deliver, name="slack-event-forward", daemon=True).start()
-        except Exception as exc:
-            sys.stderr.write(f"Slack event forwarding could not start ({type(exc).__name__}).\n")
 
     def list_activity_events(self, device_id: str = "", date: str = "", source: str = "", limit: int = 50) -> list[dict]:
         with self.activity_lock:
@@ -838,17 +641,17 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     args = json.loads(data.get("text") or "{}")
                     result = self.state.chat_doorbell.rpc(data["action"], args)
-                    self.state.chat_doorbell_failures = 0
-                    self.state.chat_doorbell_alerted = False
+                    if data["action"] == "chat_doorbell_complete":
+                        with self.state.chat_doorbell_storage_lock:
+                            self.state.chat_doorbell_storage_failures = 0
                     self._json(200, result)
                 except (ValueError, KeyError, TypeError):
                     self._json(400, {"ok":False,"error":"Invalid chat doorbell request"})
                 except Exception:
-                    count = getattr(self.state, "chat_doorbell_failures", 0) + 1
-                    self.state.chat_doorbell_failures = count
-                    alert = count >= 3 and not getattr(self.state, "chat_doorbell_alerted", False)
-                    if alert: self.state.chat_doorbell_alerted = True
-                    self._json(200, {"ok":False,"error":"Chat doorbell storage unavailable","alert_user":alert,"consecutive_failures":count})
+                    with self.state.chat_doorbell_storage_lock:
+                        self.state.chat_doorbell_storage_failures += 1
+                        count = self.state.chat_doorbell_storage_failures
+                    self._json(200, {"ok":False,"error":"Chat doorbell storage unavailable","alert_user":count == 3,"consecutive_failures":count})
                 return
             cmd = make_command(data.get("device_id") or DEFAULT_DEVICE, data.get("action") or "noop", data.get("app") or "", data.get("package") or "", data.get("payload") or data)
             action = cmd.get("action") or "noop"

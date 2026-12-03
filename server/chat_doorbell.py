@@ -45,11 +45,15 @@ class Doorbell:
         if not sent: self.free('daily:'+day,'daily_minimum',now,end)
         if slot_time.date() != local.date(): return
         slot = slot_time.strftime('%Y-%m-%dT%H')
-        roll = self.draw()
-        rows = self.store.query("INSERT INTO peeper_free_draws(slot,day,roll,selected) VALUES(?,?,?,?) ON CONFLICT DO NOTHING RETURNING slot,roll,selected",
-                                (slot,day,roll,int(roll<200000)))
-        # Never reroll on a retry/restart; random messages are independent of the floor.
-        selected=self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?',(slot,))
+        selected = self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?', (slot,))
+        if not selected:
+            roll = self.draw()
+            selected = self.store.query(
+                "INSERT INTO peeper_free_draws(slot,day,roll,selected) VALUES(?,?,?,?) ON CONFLICT DO NOTHING RETURNING slot,roll,selected",
+                (slot, day, roll, int(roll < 200000)),
+            )
+            if not selected:  # Another planner committed this hour's draw.
+                selected = self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?', (slot,))
         if selected and selected[0]['selected']:
             self.free('hour:'+slot,'hourly_random',now,end)
 

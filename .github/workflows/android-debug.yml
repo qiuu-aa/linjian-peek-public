@@ -47,9 +47,8 @@ jobs:
           java -cp android/build/policy-tests dev.linjian.peek.ForegroundEventModelTest
           java -cp android/build/policy-tests dev.linjian.peek.CasualRandomKnockPolicyTest
 
-      - name: Test server event admission and Slack forwarding
+      - name: Test server event admission and deliveries
         run: |
-          PYTHONPATH=server python3 -m unittest discover -s server -p 'test*.py' -v
           python3 -m unittest discover -s server/tests -v
 
       - name: Build APK
