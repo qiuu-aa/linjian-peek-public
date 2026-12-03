@@ -95,6 +95,7 @@ class Doorbell:
             return {'ok':bool(existing),'duplicate':bool(existing),'message':existing[0]['message'] if existing else None,'notification_queued':False,'contact_key':'peeper-doorbell:'+event_id}
         cmd={'id':command_id,'device_id':self.device,'action':'send_notification','app':'','package':'',
              'payload':{'title':'先生','message':message},'status':'pending','created_at':datetime.fromtimestamp(now,TZ).isoformat()}
+        cmd.update(cmd['payload'])
         try:
             self.queue_command(cmd)
         except Exception:
