@@ -48,7 +48,7 @@ class Doorbell:
         roll = self.draw()
         rows = self.store.query("INSERT INTO peeper_free_draws(slot,day,roll,selected) VALUES(?,?,?,?) ON CONFLICT DO NOTHING RETURNING slot,roll,selected",
                                 (slot,day,roll,int(roll<200000)))
-        # Never reroll on a retry/restart, nor issue a second message alongside the floor.
+        # Never reroll on a retry/restart; random messages are independent of the floor.
         selected=self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?',(slot,))
         if selected and selected[0]['selected']:
             self.free('hour:'+slot,'hourly_random',now,end)
@@ -74,7 +74,6 @@ class Doorbell:
             WHERE expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?))
             ORDER BY CASE WHEN source_transport='free' THEN 0 ELSE 1 END,created_at LIMIT 5)
             AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?)) RETURNING *""",(lease,now+600,now,now,now)),
-          ("UPDATE peeper_chat_faults SET count=0,alerted=0 WHERE key='execution'",()),
         ])
         return {'ok':True,'lease_token':lease,'events':result[1], 'quiet_supported':False}
 
@@ -82,7 +81,7 @@ class Doorbell:
         if not isinstance(message,str) or not message.strip() or len(message)>4000: raise ValueError('Message required, maximum 4000 characters')
         now=int(self.clock()); command_id=str(uuid.uuid4())
         inserted=self.store.batch([
-          ("""UPDATE doorbell_events SET status='sending',notification_attempted_at=? WHERE event_id=? AND lease_token=? AND status='processing' AND is_test=0 AND expires_at>? AND notification_attempted_at IS NULL RETURNING event_id""",(now,event_id,lease,now)),
+          ("""UPDATE doorbell_events SET status='sending',notification_attempted_at=? WHERE event_id=? AND lease_token=? AND lease_until>? AND status='processing' AND is_test=0 AND expires_at>? AND notification_attempted_at IS NULL RETURNING event_id""",(now,event_id,lease,now,now)),
           ("""INSERT INTO peeper_chat_messages(event_id,command_id,message,reason,created_at,status)
             SELECT event_id,?,?,CASE WHEN source_transport='free' THEN action ELSE 'event' END,?,'sending' FROM doorbell_events
             WHERE event_id=? AND lease_token=? AND status='sending' ON CONFLICT DO NOTHING RETURNING *""",(command_id,message,now,event_id,lease)),
@@ -121,6 +120,9 @@ class Doorbell:
         if action=='chat_doorbell_send': return self.send(data['event_id'],data['lease_token'],data['message'])
         if action=='chat_doorbell_silent': return self.silent(data['event_id'],data['lease_token'],data.get('reason','silent'))
         if action=='chat_doorbell_fault': return self.fault()
+        if action=='chat_doorbell_complete':
+            self.store.query("UPDATE peeper_chat_faults SET count=0,alerted=0 WHERE key='execution'",())
+            return {'ok':True}
         if action=='chat_doorbell_recorded':
             rows=self.store.query("UPDATE peeper_chat_messages SET contact_recorded=1 WHERE event_id=? AND status IN ('queued','delivered') RETURNING event_id",(data['event_id'],))
             return {'ok':bool(rows)}

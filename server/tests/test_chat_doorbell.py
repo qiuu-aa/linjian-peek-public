@@ -51,10 +51,16 @@ class DoorbellTests(unittest.TestCase):
         self.d.draw=lambda:999999;r=self.d.begin();self.now+=601;r2=self.d.begin()
         self.assertEqual(len(r2['events']),1)
         self.assertFalse(self.d.send(r['events'][0]['event_id'],r['lease_token'],'old lease')['ok'])
+    def test_expired_lease_cannot_send_before_reclaim(self):
+        self.d.draw=lambda:999999;r=self.d.begin();self.now+=600
+        self.assertFalse(self.d.send(r['events'][0]['event_id'],r['lease_token'],'expired lease')['ok'])
+        self.assertEqual(self.commands,[])
     def test_faults_consolidate_and_reset_on_recovery(self):
         self.assertFalse(self.d.fault()['alert_user']);self.assertFalse(self.d.fault()['alert_user'])
         self.assertTrue(self.d.fault()['alert_user']);self.assertFalse(self.d.fault()['alert_user'])
         self.d.begin();self.assertFalse(self.d.fault()['alert_user'])
+        self.assertEqual(self.d.fault()['consecutive_failures'],6)
+        self.d.rpc('chat_doorbell_complete',{});self.assertFalse(self.d.fault()['alert_user'])
     def test_activity_is_idempotent(self):
         a=self.d.rpc('chat_doorbell_activity',{'run_id':'activity-one'})
         b=self.d.rpc('chat_doorbell_activity',{'run_id':'activity-one'})

@@ -6,7 +6,7 @@
 
 Chat 通过已有 send_phone_command 工具的 chat_doorbell_* action 调用后端，参数放在 text JSON 中。这些操作不转发给手机，后端直接做 D1 清理、领取、发送资格、幂等和状态更新；不再要求 Chat 临时发现 Cloudflare 工具并生成 SQL。Node 对这些操作使用 35 秒超时，普通手机命令保留原超时。
 
-操作：begin 返回最多五条原队列记录与租约；send 接受 event_id、lease_token、message，原子领取发送资格后只排队一次通知，并返回必须在 Chat 输出的同文消息；silent 只允许普通事件或测试事件；activity 使用小口袋 run_id 建立幂等的即时分享资格；recorded 在小口袋实际记录成功后标记联系记录完成；status 读取最近发送和抽签记录；fault 连续三次故障只告警一次，恢复后重置。后端存储故障另有进程内连续计数，避免存储故障自身使告警计数失效。
+操作：begin 返回最多五条原队列记录与租约；send 接受 event_id、lease_token、message，原子校验租约尚未到期并领取发送资格后只排队一次通知，并返回必须在 Chat 输出的同文消息；silent 只允许普通事件或测试事件；activity 使用小口袋 run_id 建立幂等的即时分享资格；recorded 在小口袋实际记录成功后标记联系记录完成；status 读取最近发送和抽签记录；fault 连续三次故障只告警一次，整轮成功后 complete 才重置，领取成功不能掩盖连续发送故障。后端存储故障另有进程内连续计数，避免存储故障自身使告警计数失效。
 
 消息日志在 peeper_chat_messages 中保留正文、command_id、原因、手机状态及联系记录标记。queued 只表示排队；手机 /api/device/report 的实际回执才标为 delivered 或 failed。不能把队列状态或任务 completed 当作手机已展示、Chat 已发布的证据。Render 临时命令队列仍沿用原机制，发送资格进入 sending 后结果不明不自动重发，以防重复通知。
 
