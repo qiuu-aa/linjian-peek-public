@@ -1,0 +1,14 @@
+✔ real MCP marks rejected completion/send and backend outages as tool errors, preserving diagnostics (569.35145ms)
+✔ OAuth enforces PKCE, exact resource, one-time codes, and refresh scope (3.017029ms)
+✔ OAuth rejects open redirects, unsigned clients, expired grants, and non-PKCE requests (0.475313ms)
+✔ OAuth browser form authorizes only valid same-session credentials and permits the ChatGPT callback (75.671306ms)
+✔ event authentication uses the existing server token (0.782196ms)
+✔ real Streamable HTTP exposes events, preserves tools, and enforces authentication (425.540568ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1442.476763

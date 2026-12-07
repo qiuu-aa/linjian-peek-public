@@ -51,4 +51,5 @@ class StoragePermissionTests(unittest.TestCase):
             free = next(e for e in result['events'] if e['source_transport'] == 'free')
             self.assertTrue(doorbell.send(free['event_id'], result['lease_token'], 'isolated queue fixture')['notification_queued'])
             self.assertEqual(len(commands), 1)
+            self.assertTrue(doorbell.complete(result['lease_token'])['business_success'])
             events.close()

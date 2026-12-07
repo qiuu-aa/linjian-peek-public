@@ -1863,7 +1863,7 @@ function makeServer(authorizedEvents = null) {
     return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
   });
 
-  server.tool("send_phone_command", "发送手机控制命令。action 可用 open_app/home/back/recents/screen_off/turn_screen_off/lock_screen/tap/swipe/noop/set_alarm/send_notification/run_sequence/save_known_app/get_screen_nodes/tap_text/input_text，也可用 screen_break_app/end_screen_break/temporary_screen_break_release/extend_screen_break/get_screen_break_state 管理目标 App 的短时屏幕休息；还支持 get_focus_status/start_focus_mode/end_focus_mode/set_focus_plan 管理全机专注模式；还支持 get_guidian_state/set_guidian_config/trigger_guidian/mark_guidian_returned 归电动作。set_alarm 支持 hour+minute，或 minutes=几分钟后。Chat 门铃任务可用 chat_doorbell_begin/send/silent/recorded/complete/fault 等后端操作（action 使用完整名称，text 传 JSON 字符串）；这些操作由后端结算，send 会为已领取的事件排队一次通知。", {
+  server.tool("send_phone_command", "发送手机控制命令。action 可用 open_app/home/back/recents/screen_off/turn_screen_off/lock_screen/tap/swipe/noop/set_alarm/send_notification/run_sequence/save_known_app/get_screen_nodes/tap_text/input_text，也可用 screen_break_app/end_screen_break/temporary_screen_break_release/extend_screen_break/get_screen_break_state 管理目标 App 的短时屏幕休息；还支持 get_focus_status/start_focus_mode/end_focus_mode/set_focus_plan 管理全机专注模式；还支持 get_guidian_state/set_guidian_config/trigger_guidian/mark_guidian_returned 归电动作。set_alarm 支持 hour+minute，或 minutes=几分钟后。Chat 门铃任务可用 chat_doorbell_begin/send/silent/recorded/complete/fault 等后端操作（action 使用完整名称，text 传 JSON 字符串）；这些操作由后端结算，send 会为已领取的事件排队一次通知。complete/fault 应传 begin 返回的 lease_token（可直接用 complete_args）；complete 只有本轮全部已发送或静默才返回 business_success=true，过期、漏处理或接口拒绝均不得当作成功。", {
     action: z.string(), app: z.string().default(""), package: z.string().default(""), device_id: z.string().default(DEFAULT_DEVICE),
     x: z.number().default(0), y: z.number().default(0), x1: z.number().default(0), y1: z.number().default(0), x2: z.number().default(0), y2: z.number().default(0), duration: z.number().int().default(350),
     target_text: z.string().default(""), text: z.string().default(""), title: z.string().default(""), message: z.string().default(""),
@@ -1899,7 +1899,8 @@ function makeServer(authorizedEvents = null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...outgoing, payload: outgoing })
       });
-      return textResult(await response.json());
+      const result = await response.json();
+      return textResult(result, !response.ok || result.ok !== true);
     }
     const result = await postCommand({ ...outgoing, payload: outgoing });
     return { content: [{ type: "text", text: JSON.stringify({ ...result, safety_note: "命令已排队，手机执行器下一次轮询时执行。若需要实时确认结果，请稍后读取命令状态或查看掌心窗调试日志。" }, null, 2) }] };

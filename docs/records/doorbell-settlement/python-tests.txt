@@ -1,0 +1,79 @@
+test_guidian_receipts_with_same_correlation_are_stored_once (test_activity_store.ActivityStoreTests.test_guidian_receipts_with_same_correlation_are_stored_once) ... ok
+test_activity_expired_cancelled_and_test_requests_never_reach_real_subscription (test_autonomy_events.AutonomyEventsTests.test_activity_expired_cancelled_and_test_requests_never_reach_real_subscription) ... ok
+test_activity_request_uses_same_signed_outbox_without_phone_claim_or_contact_permission (test_autonomy_events.AutonomyEventsTests.test_activity_request_uses_same_signed_outbox_without_phone_claim_or_contact_permission) ... ok
+test_activity_restart_and_duplicate_drain_do_not_repeat_callback (test_autonomy_events.AutonomyEventsTests.test_activity_restart_and_duplicate_drain_do_not_repeat_callback) ... ok
+test_untrusted_phone_input_cannot_inject_activity_opportunity (test_autonomy_events.AutonomyEventsTests.test_untrusted_phone_input_cannot_inject_activity_opportunity) ... ok
+test_chatgpt_and_system_apps_are_blocked (test_casual_random.CasualRandomTests.test_chatgpt_and_system_apps_are_blocked) ... ok
+test_native_queue_preserves_random_context_and_rejects_expired_targets (test_casual_random.CasualRandomTests.test_native_queue_preserves_random_context_and_rejects_expired_targets) ... ok
+test_activity_is_idempotent (test_chat_doorbell.DoorbellTests.test_activity_is_idempotent) ... ok
+test_concurrent_claim_and_send_once (test_chat_doorbell.DoorbellTests.test_concurrent_claim_and_send_once) ... ok
+test_daily_floor_random_boundary_and_restart_dedupe (test_chat_doorbell.DoorbellTests.test_daily_floor_random_boundary_and_restart_dedupe) ... ok
+test_expired_and_test_rows_cannot_send (test_chat_doorbell.DoorbellTests.test_expired_and_test_rows_cannot_send) ... ok
+test_expired_lease_cannot_send_before_reclaim (test_chat_doorbell.DoorbellTests.test_expired_lease_cannot_send_before_reclaim) ... ok
+test_faults_consolidate_and_reset_on_recovery (test_chat_doorbell.DoorbellTests.test_faults_consolidate_and_reset_on_recovery) ... ok
+test_free_cannot_be_silenced_and_wrong_lease_cannot_send (test_chat_doorbell.DoorbellTests.test_free_cannot_be_silenced_and_wrong_lease_cannot_send) ... ok
+test_lease_recovery (test_chat_doorbell.DoorbellTests.test_lease_recovery) ... ok
+test_new_day_has_floor_without_phone_events (test_chat_doorbell.DoorbellTests.test_new_day_has_floor_without_phone_events) ... ok
+test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent (test_chat_rounds.ChatRoundTests.test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent) ... FAIL
+test_concurrent_send_and_completion_retries_never_duplicate_notifications_or_reset_new_faults (test_chat_rounds.ChatRoundTests.test_concurrent_send_and_completion_retries_never_duplicate_notifications_or_reset_new_faults) ... ok
+test_expired_event_is_not_resent_or_mislabeled_silent_or_success (test_chat_rounds.ChatRoundTests.test_expired_event_is_not_resent_or_mislabeled_silent_or_success) ... ok
+test_lease_expiry_reclaim_and_old_completion_cannot_hide_an_unprocessed_claim (test_chat_rounds.ChatRoundTests.test_lease_expiry_reclaim_and_old_completion_cannot_hide_an_unprocessed_claim) ... ok
+test_lost_settlement_write_can_recover_from_actual_queue_record_without_resending (test_chat_rounds.ChatRoundTests.test_lost_settlement_write_can_recover_from_actual_queue_record_without_resending) ... ok
+test_queue_interface_failure_is_uncertain_never_successful_or_resent (test_chat_rounds.ChatRoundTests.test_queue_interface_failure_is_uncertain_never_successful_or_resent) ... ok
+test_round_receipts_survive_restart_and_legacy_complete_is_only_unambiguous (test_chat_rounds.ChatRoundTests.test_round_receipts_survive_restart_and_legacy_complete_is_only_unambiguous) ... ok
+test_sent_and_silent_are_both_valid_no_quiet_hours_or_free_chat_cooldown_gate (test_chat_rounds.ChatRoundTests.test_sent_and_silent_are_both_valid_no_quiet_hours_or_free_chat_cooldown_gate) ... ok
+test_unhandled_claims_fail_completion_keep_faults_and_diagnose_no_call (test_chat_rounds.ChatRoundTests.test_unhandled_claims_fail_completion_keep_faults_and_diagnose_no_call) ... ok
+test_business_failure_and_duplicate_success_never_reset_process_storage_faults (test_chat_rounds.HTTPCompletionTests.test_business_failure_and_duplicate_success_never_reset_process_storage_faults) ... ok
+test_aggregated_business_app_transition_is_accepted (test_event_policy.EventAdmissionTests.test_aggregated_business_app_transition_is_accepted) ... ok
+test_chatgpt_open_is_not_a_contact_reason (test_event_policy.EventAdmissionTests.test_chatgpt_open_is_not_a_contact_reason) ... ok
+test_empty_phone_activity_is_blocked (test_event_policy.EventAdmissionTests.test_empty_phone_activity_is_blocked) ... ok
+test_existing_non_phone_important_event_is_preserved (test_event_policy.EventAdmissionTests.test_existing_non_phone_important_event_is_preserved) ... ok
+test_launcher_and_system_navigation_are_ignored (test_event_policy.EventAdmissionTests.test_launcher_and_system_navigation_are_ignored) ... ok
+test_old_unaggregated_foreground_events_are_blocked (test_event_policy.EventAdmissionTests.test_old_unaggregated_foreground_events_are_blocked) ... ok
+test_photo_picker_is_ignored_even_after_stability_window (test_event_policy.EventAdmissionTests.test_photo_picker_is_ignored_even_after_stability_window) ... ok
+test_semantic_candidates_are_accepted (test_event_policy.EventAdmissionTests.test_semantic_candidates_are_accepted) ... ok
+test_native_test_event_is_delivered_once_and_settled_silently (test_mcp_events.BackendHTTPTests.test_native_test_event_is_delivered_once_and_settled_silently) ... [event-policy] rule=emitted_candidate type=user_message package=
+[event-policy] rule=emitted_candidate type=user_message package=
+ok
+test_private_mixed_and_rebinding_dns_is_blocked (test_mcp_events.CallbackSafetyTests.test_private_mixed_and_rebinding_dns_is_blocked) ... ok
+test_signature_tampering_is_detectable (test_mcp_events.CallbackSafetyTests.test_signature_tampering_is_detectable) ... ok
+test_url_rules_and_host_allowlist (test_mcp_events.CallbackSafetyTests.test_url_rules_and_host_allowlist) ... ok
+test_catalog_payload_is_data_and_has_filters (test_mcp_events.EventsTests.test_catalog_payload_is_data_and_has_filters) ... ok
+test_challenge_must_match (test_mcp_events.EventsTests.test_challenge_must_match) ... ok
+test_consumed_queue_event_does_not_send_a_late_wakeup (test_mcp_events.EventsTests.test_consumed_queue_event_does_not_send_a_late_wakeup) ... ok
+test_duplicate_ingress_and_callback_do_not_duplicate_consumption (test_mcp_events.EventsTests.test_duplicate_ingress_and_callback_do_not_duplicate_consumption) ... ok
+test_expired_event_is_not_queued_or_delivered (test_mcp_events.EventsTests.test_expired_event_is_not_queued_or_delivered) ... ok
+test_expired_subscription_gets_verified_again (test_mcp_events.EventsTests.test_expired_subscription_gets_verified_again) ... ok
+test_failed_verification_never_activates (test_mcp_events.EventsTests.test_failed_verification_never_activates) ... ok
+test_idempotent_subscription_and_canonical_arguments (test_mcp_events.EventsTests.test_idempotent_subscription_and_canonical_arguments) ... ok
+test_invalid_secret_filters_and_ttl_are_rejected (test_mcp_events.EventsTests.test_invalid_secret_filters_and_ttl_are_rejected) ... ok
+test_legacy_and_native_event_id_share_one_queue_row (test_mcp_events.EventsTests.test_legacy_and_native_event_id_share_one_queue_row) ... ok
+test_no_implicit_ephemeral_storage (test_mcp_events.EventsTests.test_no_implicit_ephemeral_storage) ... ok
+test_oauth_code_is_consumed_once_across_instances (test_mcp_events.EventsTests.test_oauth_code_is_consumed_once_across_instances) ... ok
+test_pending_callback_and_subscription_survive_restart (test_mcp_events.EventsTests.test_pending_callback_and_subscription_survive_restart) ... ok
+test_permanent_errors_are_not_retried (test_mcp_events.EventsTests.test_permanent_errors_are_not_retried) ... ok
+test_queue_precedes_callback_and_contains_full_transport_fields (test_mcp_events.EventsTests.test_queue_precedes_callback_and_contains_full_transport_fields) ... ok
+test_retry_preserves_event_id_and_refreshes_signature (test_mcp_events.EventsTests.test_retry_preserves_event_id_and_refreshes_signature) ... ok
+test_secret_rotation_signs_both_keys (test_mcp_events.EventsTests.test_secret_rotation_signs_both_keys) ... ok
+test_server_side_filters_and_feedback_loop_guard (test_mcp_events.EventsTests.test_server_side_filters_and_feedback_loop_guard) ... ok
+test_test_events_require_explicit_subscription (test_mcp_events.EventsTests.test_test_events_require_explicit_subscription) ... ok
+test_transaction_rolls_back_if_outbox_cannot_be_written (test_mcp_events.EventsTests.test_transaction_rolls_back_if_outbox_cannot_be_written) ... ok
+test_unsubscribe_is_idempotent_and_owner_scoped (test_mcp_events.EventsTests.test_unsubscribe_is_idempotent_and_owner_scoped) ... ok
+test_real_schema_native_activity_and_original_notification_flow_pass_exact_manifest (test_storage_manifest.StoragePermissionTests.test_real_schema_native_activity_and_original_notification_flow_pass_exact_manifest) ... ok
+
+======================================================================
+FAIL: test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent (test_chat_rounds.ChatRoundTests.test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/linjian-peek-public/server/tests/test_chat_rounds.py", line 66, in test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent
+    self.assertEqual(detail['diagnosis'],'decision_rejected_or_failed');self.assertEqual(detail['last_result'],'lease_mismatch')
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'no_decision_recorded' != 'decision_rejected_or_failed'
+- no_decision_recorded
++ decision_rejected_or_failed
+
+
+----------------------------------------------------------------------
+Ran 60 tests in 2.242s
+
+FAILED (failures=1)
