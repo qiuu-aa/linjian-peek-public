@@ -94,7 +94,7 @@ class Store:
     def migrate(self):
         # Fail closed if historical duplicate IDs require an operator's review.
         # Existing rows, states, leases, and notification timestamps are retained.
-        statements = [s.strip() for s in SCHEMA_PATH.read_text().split(";") if s.strip()]
+        statements = [s.strip() for s in (SCHEMA_PATH.read_text() + "\n" + SCHEMA_PATH.with_name("002_autonomy_requests.sql").read_text()).split(";") if s.strip()]
         self.batch([(s, ()) for s in statements])
         columns = {r["name"] for r in self.query("PRAGMA table_info(doorbell_events)")}
         for name in ("source_transport", "device_id", "payload_json"):
@@ -208,7 +208,7 @@ class Events:
 
     def catalog(self):
         return {"events": [{"name": EVENT_NAME,
-                "description": "An admitted phone event is durably queued for the existing Chat doorbell. Filters are applied before signed delivery.",
+                "description": "An admitted phone event or trusted autonomous activity opportunity is durably queued for the existing Chat doorbell. Filters are applied before signed delivery.",
                 "delivery": ["webhook"],
                 "inputSchema": {"type": "object", "properties": {
                     "device_id": {"type": "string", "enum": [self.device_id]},
@@ -219,7 +219,9 @@ class Events:
                     "event_id": {"type": "string"}, "device_id": {"type": "string"},
                     "event_type": {"type": "string"}, "action": {"type": "string"},
                     "occurred_at": {"type": "string"}, "expires_at": {"type": "integer"},
-                    "is_test": {"type": "boolean"}},
+                    "is_test": {"type": "boolean"},
+                    "appointment_id": {"type": "string"}, "revision": {"type": "integer"},
+                    "notification_permission": {"type": "boolean", "const": False}},
                     "required": ["event_id", "device_id", "event_type", "action", "occurred_at", "expires_at", "is_test"],
                     "additionalProperties": False}}]}
 
@@ -341,6 +343,9 @@ class Events:
         envelope = canonical({"eventId": "peeper_" + event_id, "name": EVENT_NAME, "timestamp": iso(occurred), "data": data, "cursor": None})
         if len(envelope.encode()) > MAX_BODY or len(canonical(payload).encode()) > MAX_BODY:
             return False
+        return self._queue(event_id, data, payload, metadata, envelope, expiry, test, now, "mcp")
+
+    def _queue(self, event_id, data, payload, metadata, envelope, expiry, test, now, source_transport):
         # The queue row, event payload and callback outbox are one transaction.
         # UNIQUE(event_id) deduplicates the native and legacy Slack producers.
         statements = [("""INSERT INTO doorbell_events
@@ -349,7 +354,7 @@ class Events:
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
             ("mcp:" + self.device_id, event_id, "peeper_" + event_id, event_id, data["event_type"], data["action"],
              metadata.get("late_night_stage"), metadata.get("reminder_tone"), metadata.get("session_minutes"),
-             data["occurred_at"], expiry, int(test), "mcp", self.device_id, canonical(payload))),
+             data["occurred_at"], expiry, int(test), source_transport, self.device_id, canonical(payload))),
             ("""UPDATE doorbell_events SET payload_json=COALESCE(payload_json,?),device_id=COALESCE(device_id,?)
                 WHERE event_id=?""", (canonical(payload), self.device_id, event_id))]
         for sub in self.store.query("SELECT * FROM peeper_event_subscriptions WHERE owner=? AND active=1 AND expires_at>?", (self.owner, now)):
@@ -365,6 +370,34 @@ class Events:
         self.store.batch(statements)
         self.changed.set()
         return True
+
+    def drain_activity_requests(self):
+        """Trusted requests from the existing Pocket Worker binding; never notification grants."""
+        import re
+        now = int(time.time())
+        requests = self.store.query("SELECT * FROM autonomy_wake_requests WHERE status='pending' ORDER BY occurred_at LIMIT 20")
+        for request in requests:
+            event_id = request['request_id']
+            valid = (re.fullmatch(r'autonomy:[a-f0-9-]{36}:\d+', event_id or '')
+                     and event_id == f"autonomy:{request['appointment_id']}:{request['revision']}"
+                     and request['device_id'] == self.device_id
+                     and request['occurred_at'] <= now + 60 and now < request['expires_at'] <= request['occurred_at'] + 900)
+            if not valid:
+                self.store.query("UPDATE autonomy_wake_requests SET status='rejected',error_code='invalid_or_expired' WHERE request_id=? AND status='pending'", (event_id,))
+                continue
+            data = {'event_id': event_id, 'device_id': self.device_id, 'event_type': 'autonomous_activity',
+                    'action': 'activity_opportunity', 'occurred_at': iso(request['occurred_at']),
+                    'expires_at': request['expires_at'], 'is_test': bool(request['is_test']),
+                    'appointment_id': request['appointment_id'], 'revision': request['revision'],
+                    'notification_permission': False}
+            payload = {'id': event_id, 'source': 'autonomy', 'type': 'autonomous_activity',
+                       'action': 'activity_opportunity', 'device_id': self.device_id,
+                       'appointment_id': request['appointment_id'], 'revision': request['revision']}
+            envelope = canonical({'eventId': 'peeper_' + event_id, 'name': EVENT_NAME,
+                                  'timestamp': data['occurred_at'], 'data': data, 'cursor': None})
+            self._queue(event_id, data, payload, {}, envelope, request['expires_at'], bool(request['is_test']), now, 'autonomy')
+            self.store.query("UPDATE autonomy_wake_requests SET status='emitted',event_id=? WHERE request_id=? AND status='pending'", (event_id, event_id))
+        return len(requests)
 
     def expire(self, now):
         self.store.batch([
@@ -422,6 +455,7 @@ class Events:
         while not self.stopped.is_set():
             self.changed.clear()
             try:
+                self.drain_activity_requests()
                 if self.deliver_once():
                     continue
                 now = time.time()
