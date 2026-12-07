@@ -2,7 +2,7 @@
 
 ## 问题与修复边界
 
-只读核实2026-12-08上海01:27/01:47/02:18三阶段候选：第一条silent，后两条expired/stale且无notification_attempted_at。旧complete不检查事件就返回ok并清零数据库和进程故障计数，MCP还把业务拒绝当作成功工具结果。历史数据没有接口尝试日志，不能据此断定当时是模型未调用还是接口拒绝；更不能把Chat平台的completed当业务结算证据。
+只读核实本次报告的三阶段候选：第一条silent，后两条expired/stale且无notification_attempted_at。旧complete不检查事件就返回ok并清零数据库和进程故障计数，MCP还把业务拒绝当作成功工具结果。历史数据没有接口尝试日志，不能据此断定当时是模型未调用还是接口拒绝；更不能把Chat平台的completed当业务结算证据。
 
 新complete检查本轮完整领取清单，而不是当前仍持有该租约的事件子集。过期清理、事件被新轮次重新领取均不能让旧清单消失。剩余未结算、过期/失去租约、排队结果不确定都返回ok=false、business_success=false、faults_reset=false和事件诊断。同一轮complete/fault重试只计一次故障；成功收尾的重复调用不清掉后来故障；并发收尾用独立completion_key保证只有第一次能够重置计数。只有真正成功且无其他未完成轮次，才重置进程计数。
 
@@ -41,3 +41,12 @@ begin新增lease_until、completion_requires_settlement和complete_args，并持
 本地61项Python测试、6项真实MCP/HTTP及OAuth/Events测试通过，SQL白名单--check和Node语法检查通过。测试包含正常发送/静默、漏处理、空队列、错误及过期租约、真实事件过期不补发、排队确认丢失、排队后持久化失败、并发发送/收尾、重复故障、重启恢复、HTTP存储失败与业务失败不能清零。发送测试只使用隔离命令接收器。
 
 迁移前备份：`/workspace/private-backups/doorbell-settlement-before-003.sql`，546384字节，SHA256 `ac696ad0e529511c828a1b2f2ca8d80719821aebf4907385e7485f03d5229347`。完整SQLite恢复通过，含583条门铃事件；备份权限0600，未提交Git。
+
+
+## 上线结果
+
+[PR #16](https://github.com/qiuu-aa/linjian-peek-public/pull/16) 已合并，运行源码合并提交68d99ee。PR的Android Debug/Release CI均通过，Debug流程也实际执行61项Python和6项MCP回归。003迁移应用成功，存储Worker版本dfd54aa7-5214-4a98-abd4-e575e09125d8、部署5d5352db-db5b-4045-bf57-31764d6a2b5a已100%生效，原D1和STORAGE_TOKEN绑定保留。原Python及Node MCP自动部署已用实际接口核验。
+
+线上通过现有已认证MCP读取round_settlement_supported=true；只对不存在的诊断租约请求complete，收到ok=false/business_success=false/faults_reset=false/request_received=true，MCP isError=true，故障记录保持原值，未创建round/claim或发送通知。历史三条事件仍为silent/expired/expired，两条过期事件没有notification_attempted_at。没有领取、处理或重放真实候选。该探针验证的是业务拒绝和工具错误传播，不是自然催睡验收。
+
+现有Chat门铃任务prompt/schedule/is_enabled与修复前一致；Pocket与After Hours仓库、所有唤醒日程和通知权限未改动。完整机器记录见 [deployment.json](records/doorbell-settlement/deployment.json)。真实熬夜提醒仍待后续自然事件。

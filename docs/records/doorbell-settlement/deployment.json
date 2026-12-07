@@ -1,0 +1,45 @@
+{
+  "source_merge": "68d99ee31ae2b4e4659feb5ff27f6ff5dac2b04c",
+  "pull_request": "https://github.com/qiuu-aa/linjian-peek-public/pull/16",
+  "migration": "server/migrations/003_chat_rounds.sql",
+  "migration_applied": true,
+  "storage_worker_version": "dfd54aa7-5214-4a98-abd4-e575e09125d8",
+  "storage_worker_deployment": "5d5352db-db5b-4045-bf57-31764d6a2b5a",
+  "storage_worker_traffic_percent": 100,
+  "existing_bindings_preserved": [
+    "DB",
+    "STORAGE_TOKEN"
+  ],
+  "python_status_verified": {
+    "ok": true,
+    "round_settlement_supported": true
+  },
+  "production_read_only_probe": {
+    "expected_rejection": true,
+    "mcp_is_error": true,
+    "response": {
+      "ok": false,
+      "business_success": false,
+      "error_code": "round_lease_required",
+      "faults_reset": false,
+      "request_received": true
+    },
+    "counter_unchanged": true,
+    "historical_events_unchanged": true,
+    "no_notification_sent": true
+  },
+  "automation": {
+    "prompt_unchanged": true,
+    "schedule_unchanged": true,
+    "enabled_unchanged": true
+  },
+  "regressions": {
+    "python": 61,
+    "mcp_http_oauth_events": 6,
+    "sql_manifest": "passed",
+    "js_syntax": "passed",
+    "pr_debug_ci": "https://github.com/qiuu-aa/linjian-peek-public/actions/runs/47899437804",
+    "pr_release_ci": "https://github.com/qiuu-aa/linjian-peek-public/actions/runs/47899437809"
+  },
+  "natural_late_night_reminder_acceptance": "pending future natural events; none replayed"
+}
