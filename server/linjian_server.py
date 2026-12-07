@@ -642,18 +642,19 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(503, {"ok":False,"error":"Chat doorbell backend is not enabled"}); return
                 try:
                     args = json.loads(data.get("text") or "{}")
+                    if not isinstance(args, dict): raise ValueError("Object required")
                     result = self.state.chat_doorbell.rpc(data["action"], args)
-                    if data["action"] == "chat_doorbell_complete":
+                    if data["action"] == "chat_doorbell_complete" and result.get('ok') is True and result.get('business_success') is True and not result.get('duplicate') and result.get('faults_reset'):
                         with self.state.chat_doorbell_storage_lock:
                             self.state.chat_doorbell_storage_failures = 0
                     self._json(200, result)
                 except (ValueError, KeyError, TypeError):
-                    self._json(400, {"ok":False,"error":"Invalid chat doorbell request"})
+                    self._json(400, {"ok":False,"business_success":False,"error":"Invalid chat doorbell request","error_code":"invalid_request","operation":data['action'],"request_received":True})
                 except Exception:
                     with self.state.chat_doorbell_storage_lock:
                         self.state.chat_doorbell_storage_failures += 1
                         count = self.state.chat_doorbell_storage_failures
-                    self._json(200, {"ok":False,"error":"Chat doorbell storage unavailable","alert_user":count == 3,"consecutive_failures":count})
+                    self._json(200, {"ok":False,"business_success":False,"error":"Chat doorbell backend operation failed","error_code":"backend_operation_failed","operation":data['action'],"request_received":True,"alert_user":count == 3,"consecutive_failures":count})
                 return
             cmd = make_command(data.get("device_id") or DEFAULT_DEVICE, data.get("action") or "noop", data.get("app") or "", data.get("package") or "", data.get("payload") or data)
             action = cmd.get("action") or "noop"

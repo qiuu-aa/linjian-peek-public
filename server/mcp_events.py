@@ -94,7 +94,8 @@ class Store:
     def migrate(self):
         # Fail closed if historical duplicate IDs require an operator's review.
         # Existing rows, states, leases, and notification timestamps are retained.
-        statements = [s.strip() for s in (SCHEMA_PATH.read_text() + "\n" + SCHEMA_PATH.with_name("002_autonomy_requests.sql").read_text()).split(";") if s.strip()]
+        statements = [s.strip() for path in sorted(SCHEMA_PATH.parent.glob("*.sql"))
+                      for s in path.read_text().split(";") if s.strip()]
         self.batch([(s, ()) for s in statements])
         columns = {r["name"] for r in self.query("PRAGMA table_info(doorbell_events)")}
         for name in ("source_transport", "device_id", "payload_json"):

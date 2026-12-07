@@ -51,6 +51,17 @@ jobs:
         run: |
           python3 -m unittest discover -s server/tests -v
 
+      - name: Set up Node for MCP regression tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test MCP business errors, OAuth and event transport
+        working-directory: mcp
+        run: |
+          npm install --ignore-scripts --package-lock=false
+          node --test *.test.js
+
       - name: Build APK
         run: bash android/build.sh
 
