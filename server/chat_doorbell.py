@@ -125,6 +125,7 @@ class Doorbell:
 
     def silent(self, event_id, lease, reason):
         now=int(self.clock())
+        self.decision(event_id,lease,'silent','received',now,is_call=True)
         rows=self.store.query("UPDATE doorbell_events SET status='silent',completed_at=?,outcome=? WHERE event_id=? AND lease_token=? AND lease_until>? AND expires_at>? AND status='processing' AND notification_attempted_at IS NULL AND COALESCE(source_transport,'')!='autonomy' AND (COALESCE(source_transport,'')!='free' OR is_test=1) RETURNING event_id",(now,str(reason)[:250],event_id,lease,now,now))
         if rows:
             self.decision(event_id,lease,'silent','silent',now,'silent')

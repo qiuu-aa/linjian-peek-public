@@ -35,3 +35,9 @@ begin新增lease_until、completion_requires_settlement和complete_args，并持
 既有Palm D1新增server/migrations/003_chat_rounds.sql两表和索引。先备份并恢复校验，再应用迁移；更新既有peeper-doorbell-storage的SQL白名单，保留旧查询供滚动兼容，最后合并并让原Render Python及Node MCP自动部署。所有数据仍在同一个既有D1，没有付费服务或额外唤醒任务。Pocket Worker、阅读/预约、After Hours源码不变。
 
 真实分级熬夜提醒留待后续自然事件：检查各条真实候选的send/silent/complete实际结果及round/claim诊断。不要重放已过期的两条，也不要为了验收向用户发送催睡通知。
+
+## 本轮验证记录
+
+本地60项Python测试、6项真实MCP/HTTP及OAuth/Events测试通过，SQL白名单--check和Node语法检查通过。测试包含正常发送/静默、漏处理、空队列、错误及过期租约、真实事件过期不补发、排队确认丢失、排队后持久化失败、并发发送/收尾、重复故障、重启恢复、HTTP存储失败与业务失败不能清零。发送测试只使用隔离命令接收器。
+
+迁移前备份：`/workspace/private-backups/doorbell-settlement-before-003.sql`，546384字节，SHA256 `ac696ad0e529511c828a1b2f2ca8d80719821aebf4907385e7485f03d5229347`。完整SQLite恢复通过，含583条门铃事件；备份权限0600，未提交Git。
