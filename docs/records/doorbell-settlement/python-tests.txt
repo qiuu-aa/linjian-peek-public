@@ -15,6 +15,7 @@ test_free_cannot_be_silenced_and_wrong_lease_cannot_send (test_chat_doorbell.Doo
 test_lease_recovery (test_chat_doorbell.DoorbellTests.test_lease_recovery) ... ok
 test_new_day_has_floor_without_phone_events (test_chat_doorbell.DoorbellTests.test_new_day_has_floor_without_phone_events) ... ok
 test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent (test_chat_rounds.ChatRoundTests.test_backend_rejection_is_distinct_from_model_not_calling_and_silent_retry_is_idempotent) ... ok
+test_completion_rechecks_lost_lease_atomically_before_resetting_faults (test_chat_rounds.ChatRoundTests.test_completion_rechecks_lost_lease_atomically_before_resetting_faults) ... ok
 test_concurrent_send_and_completion_retries_never_duplicate_notifications_or_reset_new_faults (test_chat_rounds.ChatRoundTests.test_concurrent_send_and_completion_retries_never_duplicate_notifications_or_reset_new_faults) ... ok
 test_expired_event_is_not_resent_or_mislabeled_silent_or_success (test_chat_rounds.ChatRoundTests.test_expired_event_is_not_resent_or_mislabeled_silent_or_success) ... ok
 test_lease_expiry_reclaim_and_old_completion_cannot_hide_an_unprocessed_claim (test_chat_rounds.ChatRoundTests.test_lease_expiry_reclaim_and_old_completion_cannot_hide_an_unprocessed_claim) ... ok
@@ -62,6 +63,6 @@ test_unsubscribe_is_idempotent_and_owner_scoped (test_mcp_events.EventsTests.tes
 test_real_schema_native_activity_and_original_notification_flow_pass_exact_manifest (test_storage_manifest.StoragePermissionTests.test_real_schema_native_activity_and_original_notification_flow_pass_exact_manifest) ... ok
 
 ----------------------------------------------------------------------
-Ran 60 tests in 2.331s
+Ran 61 tests in 2.178s
 
 OK

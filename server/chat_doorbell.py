@@ -198,7 +198,7 @@ class Doorbell:
             WHERE lease_token=? AND status='open' AND lease_until>? AND NOT EXISTS
             (SELECT 1 FROM peeper_chat_claims c LEFT JOIN doorbell_events q ON q.event_id=c.event_id
              LEFT JOIN peeper_chat_messages m ON m.event_id=c.event_id WHERE c.lease_token=? AND
-             (q.event_id IS NULL OR q.lease_token<>? OR NOT(q.status='silent' OR (q.status='sent' AND q.notification_attempted_at IS NOT NULL AND COALESCE(m.status,'') IN ('queued','delivered'))))) RETURNING lease_token""",(now,completion_key,lease,now,lease,lease)),
+             (q.event_id IS NULL OR COALESCE(q.lease_token,'')<>? OR NOT(q.status='silent' OR (q.status='sent' AND q.notification_attempted_at IS NOT NULL AND COALESCE(m.status,'') IN ('queued','delivered'))))) RETURNING lease_token""",(now,completion_key,lease,now,lease,lease)),
           ("""INSERT INTO peeper_chat_faults(key,count,alerted,last_at) SELECT 'execution',0,0,? WHERE EXISTS
             (SELECT 1 FROM peeper_chat_rounds WHERE lease_token=? AND status='completed' AND completion_key=?)
             AND NOT EXISTS(SELECT 1 FROM peeper_chat_rounds WHERE device_id=? AND status='open' AND lease_token<>?)

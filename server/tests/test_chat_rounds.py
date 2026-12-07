@@ -125,6 +125,20 @@ class ChatRoundTests(unittest.TestCase):
         self.assertEqual(restarted.rpc('chat_doorbell_complete',{})['error_code'],'round_lease_required')
         self.assertTrue(restarted.complete(a['lease_token'])['ok']);self.assertTrue(restarted.complete(b['lease_token'])['ok'])
 
+    def test_completion_rechecks_lost_lease_atomically_before_resetting_faults(self):
+        event=self.phone();r=self.d.begin();self.d.fault(r['lease_token'])
+        self.assertTrue(self.d.silent(event,r['lease_token'],'valid before race')['ok'])
+        real=self.store.batch;injected=[False]
+        def lose_lease_before_commit(statements):
+            if not injected[0] and any("SET status='completed',completed_at" in sql for sql,_ in statements):
+                injected[0]=True
+                real([('UPDATE doorbell_events SET lease_token=NULL WHERE event_id=?',(event,))])
+            return real(statements)
+        with patch.object(self.store,'batch',lose_lease_before_commit):
+            result=self.complete(r)
+        self.assertFalse(result['ok']);self.assertTrue(result['unsettled_events'][0]['lease_lost'])
+        self.assertEqual(self.store.query("SELECT count FROM peeper_chat_faults WHERE key='execution'")[0]['count'],1)
+
 
 class HTTPCompletionTests(unittest.TestCase):
     def test_business_failure_and_duplicate_success_never_reset_process_storage_faults(self):
