@@ -75,20 +75,21 @@ class Doorbell:
           ("UPDATE doorbell_events SET status='expired',completed_at=?,outcome='stale' WHERE status IN ('pending','processing') AND expires_at<=? AND notification_attempted_at IS NULL",(now,now)),
           ("""UPDATE doorbell_events SET status='processing',lease_token=?,lease_until=?
             WHERE (channel_id,message_ts) IN (SELECT channel_id,message_ts FROM doorbell_events
-            WHERE expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?))
+            WHERE COALESCE(source_transport,'')!='autonomy' AND expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?))
             ORDER BY CASE WHEN source_transport='free' THEN 0 ELSE 1 END,created_at LIMIT 5)
             AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?)) RETURNING *""",(lease,now+600,now,now,now)),
         ])
-        return {'ok':True,'lease_token':lease,'events':result[1], 'quiet_supported':False}
+        return {'ok':True,'lease_token':lease,'events':result[1], 'quiet_supported':False,
+                'activity_opportunities':self.store.query("SELECT event_id,payload_json,occurred_at,expires_at FROM doorbell_events WHERE source_transport='autonomy' AND status='pending' AND expires_at>? ORDER BY occurred_at LIMIT 10", (now,))}
 
     def send(self, event_id, lease, message):
         if not isinstance(message,str) or not message.strip() or len(message)>4000: raise ValueError('Message required, maximum 4000 characters')
         now=int(self.clock()); command_id=str(uuid.uuid4())
         inserted=self.store.batch([
-          ("""UPDATE doorbell_events SET status='sending',notification_attempted_at=? WHERE event_id=? AND lease_token=? AND lease_until>? AND status='processing' AND is_test=0 AND expires_at>? AND notification_attempted_at IS NULL RETURNING event_id""",(now,event_id,lease,now,now)),
+          ("""UPDATE doorbell_events SET status='sending',notification_attempted_at=? WHERE event_id=? AND lease_token=? AND lease_until>? AND status='processing' AND is_test=0 AND COALESCE(source_transport,'')!='autonomy' AND expires_at>? AND notification_attempted_at IS NULL RETURNING event_id""",(now,event_id,lease,now,now)),
           ("""INSERT INTO peeper_chat_messages(event_id,command_id,message,reason,created_at,status)
             SELECT event_id,?,?,CASE WHEN source_transport='free' THEN action ELSE 'event' END,?,'sending' FROM doorbell_events
-            WHERE event_id=? AND lease_token=? AND status='sending' ON CONFLICT DO NOTHING RETURNING *""",(command_id,message,now,event_id,lease)),
+            WHERE event_id=? AND lease_token=? AND status='sending' AND COALESCE(source_transport,'')!='autonomy' ON CONFLICT DO NOTHING RETURNING *""",(command_id,message,now,event_id,lease)),
         ])[1]
         if not inserted:
             existing=self.store.query('SELECT * FROM peeper_chat_messages WHERE event_id=?',(event_id,))
