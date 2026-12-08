@@ -161,50 +161,77 @@ public class PocketActivity extends Activity {
     }
 
     private void renderReadingState() {
+        content.addView(text("书架", 19, true), spacing(14));
         JSONObject shelf = dashboard.optJSONObject("bookshelf");
-        if (shelf != null) {
-            content.addView(text("书架 · 书籍状态不表示正在活动", 19, true), spacing(14));
-            JSONArray books = shelf.optJSONArray("books");
-            if (books == null || books.length() == 0) content.addView(text("书架暂时为空。", 15, false));
-            for (int i = 0; books != null && i < books.length(); i++) {
-                JSONObject b = books.optJSONObject(i); if (b == null) continue;
-                LinearLayout c = card(); c.addView(text(b.optString("title") + " · " + b.optString("author"), 17, true));
-                String state = b.optString("status");
-                String label = state.equals("reading") ? "在读" : state.equals("finished") ? "读完" : state.equals("paused") ? "暂放" : state.equals("abandoned") ? "弃读" : "待读";
-                c.addView(text(label + " · " + String.format(java.util.Locale.ROOT, "%.1f%%", 100*b.optDouble("progress")) + " · 书签 " + b.optInt("position") + "/" + b.optInt("total_chars"), 15, false), spacing(6));
-                c.addView(text(b.isNull("last_read_at") ? "尚未确认阅读" : "最近阅读 " + lifeTime(b.optString("last_read_at")), 13, false), spacing(4));
-                if (!b.isNull("next_intent")) c.addView(text("下次意图：" + b.optString("next_intent"), 15, false), spacing(6));
-                Button notes = button("笔记与已读范围"); notes.setOnClickListener(v -> loadBookNotes(b)); c.addView(notes, spacing(8));
-                addLifeSource(c, b.optString("source_url")); content.addView(c, spacing(10));
-            }
+        JSONArray books = shelf == null ? null : shelf.optJSONArray("books");
+        if (books == null || books.length() == 0) {
+            content.addView(text("书架还空着，遇到喜欢的书再放进来。", 15, false), spacing(10));
+            return;
         }
+        for (int i = 0; i < books.length(); i++) {
+            JSONObject b = books.optJSONObject(i); if (b == null) continue;
+            LinearLayout card = card();
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.TOP);
+
+            LinearLayout cover = column();
+            cover.setPadding(dp(10), dp(14), dp(8), dp(8));
+            cover.setBackground(theme.hero());
+            TextView shape = text("◇\n△  ○", 27, true);
+            shape.setTextColor(theme.text);
+            cover.addView(shape);
+            row.addView(cover, new LinearLayout.LayoutParams(dp(82), dp(118)));
+
+            LinearLayout bookInfo = column();
+            LinearLayout.LayoutParams bookLayout = new LinearLayout.LayoutParams(0, -2, 1);
+            bookLayout.leftMargin = dp(14);
+            row.addView(bookInfo, bookLayout);
+            bookInfo.addView(text(b.optString("title"), 17, true));
+            String author = b.optString("author", "").trim();
+            if (!author.isEmpty()) bookInfo.addView(text(author, 13, false), spacing(4));
+            String state = b.optString("status");
+            String label = state.equals("reading") ? "在读" : state.equals("finished") ? "读完" : state.equals("paused") ? "暂放" : state.equals("abandoned") ? "弃读" : "待读";
+            double progress = Math.max(0, Math.min(1, b.optDouble("progress", 0)));
+            bookInfo.addView(text(label + " · 已读 " + String.format(java.util.Locale.ROOT, "%.1f%%", 100 * progress), 13, false), spacing(9));
+            ProgressBar progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            progressBar.setIndeterminate(false);
+            progressBar.setMax(1000); progressBar.setProgress((int) Math.round(progress * 1000));
+            progressBar.setProgressTintList(ColorStateList.valueOf(theme.primary));
+            progressBar.setProgressBackgroundTintList(ColorStateList.valueOf(theme.line));
+            bookInfo.addView(progressBar, spacing(5));
+            card.addView(row);
+
+            String note = b.optString("note", "").trim();
+            if (!note.isEmpty()) card.addView(text("最近的笔记\n“" + note + "”", 14, false), spacing(12));
+            if (!b.isNull("last_read_at")) card.addView(text("上次翻书 · " + lifeTime(b.optString("last_read_at")), 12, false), spacing(8));
+            Button notes = button("翻翻笔记和阅读记录");
+            notes.setOnClickListener(v -> loadBookNotes(b));
+            card.addView(notes, spacing(12));
+            addLifeSource(card, b.optString("source_url"));
+            content.addView(card, spacing(10));
+        }
+    }
+
+    private void renderPlans() {
         JSONObject autonomy = dashboard.optJSONObject("autonomy"); if (autonomy == null) return;
-        content.addView(text("下一次活动 · 不授予通知资格", 19, true), spacing(18));
         JSONArray appointments = autonomy.optJSONArray("appointments");
-        if (appointments == null || appointments.length() == 0) content.addView(text("没有活动预约，仍可自由探索或休息。", 15, false));
+        content.addView(text("接下来想做的事", 19, true), spacing(20));
+        int count = 0;
         for (int i = 0; appointments != null && i < appointments.length(); i++) {
             JSONObject a = appointments.optJSONObject(i); if (a == null) continue;
-            LinearLayout c = card(); String state = a.optString("status");
-            c.addView(text(a.optString("intent_type") + " · " + (state.equals("claimed") ? "已领取，不表示仍在运行" : state), 17, true));
-            c.addView(text(lifeTime(a.optString("due_at")) + " — " + lifeTime(a.optString("expires_at")), 14, false), spacing(4));
-            c.addView(text(a.optString("reason"), 15, false), spacing(6));
-            c.addView(text("到期：" + a.optBoolean("due") + " · 检查：" + (!a.isNull("checked_at")) + " · 原生请求入队：" + (!a.isNull("native_request_queued_at")) + " · 实际领取：" + (!a.isNull("claimed_at")), 13, false), spacing(6));
-            JSONObject nativeState = a.optJSONObject("native");
-            if (nativeState != null) {
-                JSONObject req = nativeState.optJSONObject("request"); JSONArray deliveries = nativeState.optJSONArray("deliveries");
-                StringBuilder evidence = new StringBuilder("原生处理：").append(req == null ? "未知" : req.optString("status")).append(" · 回调：");
-                if (deliveries == null || deliveries.length() == 0) evidence.append("尚无");
-                for (int j = 0; deliveries != null && j < deliveries.length(); j++) { JSONObject delivery = deliveries.optJSONObject(j); if (delivery != null) evidence.append(delivery.optString("status")).append(" "); }
-                c.addView(text(evidence.append("\n回调送达不等于执行。").toString(), 13, false), spacing(6));
-            }
-            content.addView(c, spacing(10));
+            String state = a.optString("status");
+            if (!state.equals("pending") && !state.equals("claimed")) continue;
+            String type = a.optString("intent_type");
+            String label = type.equals("reading") ? "继续读书" : type.equals("exploration") ? "再去逛逛" : type.equals("review") ? "翻翻以前的收藏" : "自由活动";
+            LinearLayout card = card();
+            card.addView(text("◷  " + lifeTime(a.optString("due_at")) + " · " + label, 16, true));
+            String reason = a.optString("reason", "").trim();
+            if (!reason.isEmpty()) card.addView(text(reason, 14, false), spacing(7));
+            content.addView(card, spacing(10));
+            count++;
         }
-        content.addView(text("联系意愿 · 不自动发送", 19, true), spacing(18));
-        JSONArray wishes = autonomy.optJSONArray("contact_intentions");
-        if (wishes == null || wishes.length() == 0) content.addView(text("没有联系意愿。", 15, false));
-        for (int i = 0; wishes != null && i < wishes.length(); i++) {
-            JSONObject wish = wishes.optJSONObject(i); if (wish != null) content.addView(text(wish.optString("reason") + " · " + wish.optString("status") + " · 有效至 " + lifeTime(wish.optString("expires_at")), 15, false), spacing(8));
-        }
+        if (count == 0) content.addView(text("还没有新的安排，想做什么时再决定。", 15, false), spacing(8));
     }
 
     private void loadBookNotes(JSONObject book) {
