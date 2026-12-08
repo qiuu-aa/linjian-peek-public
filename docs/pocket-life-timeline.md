@@ -12,6 +12,6 @@ PocketActivity 继续使用原有 Palm URL/Token 和 `/api/palm/dashboard`。新
 
 将原生小口袋调整为以书架、阅读笔记、进度条、统一生活时间线和下一次活动为主的首页。每日放风统计和历史评价折叠到「更多」，去掉状态验证、内部回调和身份机制说明；原来的每日反馈接口与历史分页保留。
 
-授权沿用掌心窗已有的服务器 URL 和 Token，原生页直接请求 Pocket `/api/palm/dashboard`、`/api/palm/bookshelf`、`/api/palm/life-timeline`。不调用网页登录 OAuth，不生成账户关联码，不保存第二套凭证。首次仍需要指定小口袋服务 URL（如果旧版本已配置则直接沿用），随后无需重复填写。旧用户配置和历史笔记不迁移。
+授权沿用掌心窗已有的服务器 URL 和 Token，原生页直接请求 Pocket `/api/palm/dashboard`、`/api/palm/bookshelf`、`/api/palm/life-timeline`。不调用网页登录 OAuth，不生成账户关联码，不保存第二套凭证。当前已配对的掌心窗服务自动定位现有 Pocket Worker，直接进入；其他自部署服务首次仍可设置小口袋 URL。旧版已填写的 URL 优先级更高。旧用户配置和历史笔记不迁移。
 
 本次更新只改 App 页面与发布元数据，不改门铃、每日放风、联系人授权或 Pocket 服务接口。
