@@ -482,15 +482,26 @@ public class PocketActivity extends Activity {
     private SharedPreferences settings() { return getSharedPreferences("pocket_dashboard", MODE_PRIVATE); }
     private String pocketOrigin() {
         String saved = settings().getString("admin_url", "");
+        // The existing personal Palm deployment is already paired with this Pocket Worker.
+        // For any other self-hosted Palm server, continue using its explicitly configured Pocket URL.
+        if (saved == null || saved.trim().isEmpty()) {
+            try {
+                URL palm = new URL(AppPrefs.server(this));
+                if ("https".equals(palm.getProtocol()) && "zhangxinchuang-server-igpm.onrender.com".equalsIgnoreCase(palm.getHost())) {
+                    return "https://pocket-remote-mcp.peng-reading.workers.dev";
+                }
+            } catch (Exception ignored) { }
+            return "";
+        }
         try {
-            URL url = new URL(saved == null ? "" : saved.trim());
+            URL url = new URL(saved.trim());
             if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) return "";
             return "https://" + url.getHost() + (url.getPort() > 0 && url.getPort() != 443 ? ":" + url.getPort() : "");
         } catch (Exception ignored) { return ""; }
     }
 
     private void configure() {
-        EditText input = new EditText(this); input.setSingleLine(true); input.setText(settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址/admin");
+        EditText input = new EditText(this); input.setSingleLine(true); input.setText(settings().getString("admin_url", "").isEmpty() ? pocketOrigin() : settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址");
         LinearLayout wrapper = column(); wrapper.setPadding(dp(20), dp(8), dp(20), dp(8)); wrapper.addView(input);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用掌心窗已保存的连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
