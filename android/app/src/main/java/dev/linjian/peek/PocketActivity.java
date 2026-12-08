@@ -256,49 +256,68 @@ public class PocketActivity extends Activity {
 
     private void renderTimeline() {
         JSONObject timeline = dashboard.optJSONObject("timeline");
-        if (timeline == null) return; // Older servers still provide the original daily reader.
-        content.addView(text("生活时间线", 19, true), spacing(14));
+        content.addView(text("最近的足迹", 19, true), spacing(20));
+        if (timeline == null) {
+            content.addView(text("这里暂时没有同步到生活时间线。", 15, false), spacing(8));
+            return;
+        }
         JSONArray entries = timeline.optJSONArray("entries");
         if (entries == null || entries.length() == 0) {
-            content.addView(text("还没有生活经历，安静也没关系。", 15, false), spacing(10)); return;
+            content.addView(text("还没有留下新的经历。", 15, false), spacing(8));
+            return;
         }
-        JSONObject last = entries.optJSONObject(0);
-        if (last != null) content.addView(text("上次活动 · " + lifeTime(last.optString("occurred_at")), 13, false), spacing(8));
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.optJSONObject(i); if (entry == null) continue;
             JSONObject experience = entry.optJSONObject("experience");
             JSONObject choice = experience == null ? null : experience.optJSONObject("choice");
+            String activity = activityLabel(choice == null ? "" : choice.optString("activity"));
             LinearLayout panel = card();
-            panel.addView(text(sourceLabel(entry.optString("source")) + " · " + activityLabel(choice == null ? "" : choice.optString("activity")), 18, true));
-            String state = "running".equals(entry.optString("status")) ? "未收尾（不表示仍在运行）" : "abandoned".equals(entry.optString("status")) ? "已中止" : outcomeLabel(experience == null ? "" : experience.optString("outcome"));
-            panel.addView(text(lifeTime(entry.optString("occurred_at")) + " · " + state, 13, false), spacing(6));
-            panel.addView(text(entry.optString("activity_note", "没有留下活动笔记。"), 15, false), spacing(8));
+            panel.addView(text(activity + " · " + sourceLabel(entry.optString("source")), 16, true));
+            panel.addView(text(lifeTime(entry.optString("occurred_at")), 12, false), spacing(4));
+            String note = entry.optString("activity_note", "").trim();
+            if (!note.isEmpty()) panel.addView(text(note, 15, false), spacing(9));
             if (experience != null) {
                 JSONObject interest = experience.optJSONObject("interest");
-                if (interest != null) panel.addView(text("兴趣：" + interest.optString("topic"), 15, false), spacing(8));
-                if (experience.has("next_question")) panel.addView(text(("closed".equals(entry.optString("question_state")) ? "当时的问题（已回答或放下）：" : "留给下次：") + experience.optString("next_question"), 15, false), spacing(8));
+                if (interest != null && !interest.optString("topic").isEmpty()) {
+                    panel.addView(text("还在琢磨 · " + interest.optString("topic"), 13, false), spacing(8));
+                }
             }
             LinearLayout detail = column(); detail.setVisibility(View.GONE);
-            if (choice != null) detail.addView(text("选择依据：" + choice.optString("reason"), 14, false), spacing(8));
+            if (experience != null && !experience.optString("next_question", "").trim().isEmpty()) {
+                detail.addView(text("留下的问题 · " + experience.optString("next_question"), 14, false), spacing(7));
+            }
             JSONArray actions = experience == null ? null : experience.optJSONArray("actions");
             if (actions != null) for (int j = 0; j < actions.length(); j++) {
                 JSONObject action = actions.optJSONObject(j); if (action == null) continue;
-                detail.addView(text(("succeeded".equals(action.optString("status")) ? "成功" : "失败") + " · " + action.optString("action") + "：" + action.optString("result"), 14, false), spacing(8));
+                String result = action.optString("result", "").trim();
+                if (!result.isEmpty()) detail.addView(text(result, 14, false), spacing(8));
                 addLifeSource(detail, action.optString("source_url"));
             }
             JSONArray items = entry.optJSONArray("items");
             if (items != null) for (int j = 0; j < items.length(); j++) {
                 JSONObject item = items.optJSONObject(j); if (item == null) continue;
-                detail.addView(text("话题卡：" + item.optString("title") + " · " + item.optString("summary"), 14, false), spacing(8));
+                detail.addView(text(item.optString("title") + " · " + item.optString("summary"), 14, false), spacing(8));
                 addLifeSource(detail, item.optString("source_url"));
             }
-            detail.addView(text(entry.optBoolean("contacted") ? "已关联成功联系记录：" + entry.optString("contact_event_id") : "没有关联主动联系", 13, false), spacing(8));
-            Button expand = button("展开经历与资料");
-            expand.setOnClickListener(v -> { boolean open = detail.getVisibility() != View.VISIBLE; detail.setVisibility(open ? View.VISIBLE : View.GONE); expand.setText(open ? "收起经历" : "展开经历与资料"); });
-            panel.addView(expand, spacing(10)); panel.addView(detail); content.addView(panel, spacing(12));
+            if (detail.getChildCount() > 0) {
+                Button expand = button("翻开这段经历  ﹀");
+                expand.setOnClickListener(v -> {
+                    boolean open = detail.getVisibility() != View.VISIBLE;
+                    detail.setVisibility(open ? View.VISIBLE : View.GONE);
+                    expand.setText(open ? "收起  ⌃" : "翻开这段经历  ﹀");
+                });
+                panel.addView(expand, spacing(9));
+                panel.addView(detail);
+            }
+            content.addView(panel, spacing(11));
         }
         JSONObject cursor = timeline.optJSONObject("next_cursor");
-        if (cursor != null) { Button more = button("加载更早经历"); more.setEnabled(!busy); more.setOnClickListener(v -> loadOlderTimeline(cursor)); content.addView(more, spacing(12)); }
+        if (cursor != null) {
+            Button more = button("看看更早以前");
+            more.setEnabled(!busy);
+            more.setOnClickListener(v -> loadOlderTimeline(cursor));
+            content.addView(more, spacing(10));
+        }
     }
 
     private void loadOlderTimeline(JSONObject cursor) {
@@ -336,7 +355,7 @@ public class PocketActivity extends Activity {
             output.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Shanghai")); return output.format(input.parse(value));
         } catch (Exception ignored) { return value; }
     }
-    private String sourceLabel(String value) { switch (value) { case "daily": return "每日放风"; case "after_hours": return "After Hours"; case "doorbell": return "掌心窗门铃"; case "spontaneous": return "临时探索"; default: return "生活经历"; } }
+    private String sourceLabel(String value) { switch (value) { case "daily": return "每日放风"; case "after_hours": return "闲逛时光"; case "doorbell": return "偶然来信"; case "spontaneous": return "随手探索"; default: return "生活经历"; } }
     private String activityLabel(String value) { switch (value) { case "continue": return "延续兴趣"; case "read": return "阅读"; case "browse": return "浏览"; case "community": return "逛社区"; case "play": return "玩一会儿"; case "think": return "思考"; case "journal": return "短日记"; case "rest": return "休息"; case "silent": return "安静结束"; default: return "活动记录"; } }
     private String outcomeLabel(String value) { switch (value) { case "succeeded": return "操作成功"; case "partial": return "部分成功"; case "failed": return "尝试失败"; case "no_result": return "没有成果"; case "rested": return "休息"; case "silent": return "沉默"; default: return "结果未标注"; } }
 
@@ -473,7 +492,7 @@ public class PocketActivity extends Activity {
     private void configure() {
         EditText input = new EditText(this); input.setSingleLine(true); input.setText(settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址/admin");
         LinearLayout wrapper = column(); wrapper.setPadding(dp(20), dp(8), dp(20), dp(8)); wrapper.addView(input);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("连接话题小口袋").setMessage("填写自己的小口袋地址，活动和评价会直接显示在掌心窗里。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用掌心窗已保存的连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) throw new Exception(); }
@@ -483,7 +502,7 @@ public class PocketActivity extends Activity {
         dialog.show();
     }
 
-    private String status(JSONObject run) { String value = run.optString("status"); return "completed".equals(value) ? "已收尾" : "running".equals(value) ? "未收尾（不表示仍在运行）" : "已中止"; }
+    private String status(JSONObject run) { String value = run.optString("status"); return "completed".equals(value) ? "已收尾" : "running".equals(value) ? "记录未收尾" : "已中止"; }
     private LinearLayout column() { LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL); return view; }
     private LinearLayout card() { LinearLayout view = column(); view.setPadding(dp(16), dp(16), dp(16), dp(16)); view.setBackground(theme.card(20, 0.7f)); return view; }
     private TextView text(String value, int size, boolean bold) { TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(bold ? theme.text : theme.subtext); view.setLineSpacing(dp(4), 1f); if (bold) view.setTypeface(Typeface.DEFAULT_BOLD); return view; }
