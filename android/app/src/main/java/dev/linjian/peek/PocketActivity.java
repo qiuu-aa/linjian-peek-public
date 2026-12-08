@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -16,6 +17,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.RatingBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -38,7 +40,7 @@ public class PocketActivity extends Activity {
     private Button refresh;
     private JSONObject dashboard = new JSONObject(), drafts = new JSONObject();
     private String selected = "";
-    private boolean busy = false, destroyed = false;
+    private boolean busy = false, destroyed = false, showDaily = false;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -80,15 +82,15 @@ public class PocketActivity extends Activity {
         Button back = button("‹ 返回");
         back.setOnClickListener(v -> onBackPressed());
         header.addView(back, new LinearLayout.LayoutParams(dp(76), dp(44)));
-        heading = text("话题小口袋", 22, true);
+        heading = text(AppPrefs.companionName(this) + "的小口袋", 22, true);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
-        root.addView(text(AppPrefs.companionName(this) + "的生活足迹 · 你的星级与评语", 13, false), spacing(10));
+        root.addView(text("读过的书，走过的路，偶尔冒出的念头。", 13, false), spacing(10));
         LinearLayout controls = new LinearLayout(this);
-        refresh = button("刷新活动");
+        refresh = button("刷新");
         refresh.setOnClickListener(v -> load());
         controls.addView(refresh, new LinearLayout.LayoutParams(0, dp(42), 1));
-        Button settings = button("连接设置");
+        Button settings = button("设置");
         settings.setOnClickListener(v -> { if (!busy) configure(); });
         controls.addView(settings, new LinearLayout.LayoutParams(0, dp(42), 1));
         root.addView(controls, spacing(12));
@@ -112,7 +114,7 @@ public class PocketActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed) return;
                     dashboard = data; busy = false; refresh.setEnabled(true);
-                    notice.setText("已同步生活时间线与每日足迹"); render();
+                    notice.setText(""); render();
                 });
             } catch (Exception error) { showError(error); }
         });
@@ -128,26 +130,33 @@ public class PocketActivity extends Activity {
             }
             selected = "";
         }
-        heading.setText("话题小口袋");
+        heading.setText(AppPrefs.companionName(this) + "的小口袋");
         renderReadingState();
         renderTimeline();
-        content.addView(text("每日足迹 · 近30天", 19, true), spacing(18));
+        renderPlans();
+        Button older = button(showDaily ? "收起每日足迹与评价  ⌃" : "更多 · 每日足迹与评价  ﹀");
+        older.setOnClickListener(v -> { showDaily = !showDaily; render(); });
+        content.addView(older, spacing(18));
+        if (showDaily) renderDailyRuns(runs);
+    }
+
+    private void renderDailyRuns(JSONArray runs) {
+        content.addView(text("每日放风 · 近30天", 19, true), spacing(16));
         if (runs == null || runs.length() == 0) {
-            content.addView(text("最近 30 天还没有正式放风记录。", 16, false), spacing(12)); return;
+            content.addView(text("最近还没有正式放风记录。", 15, false), spacing(10));
+            return;
         }
         for (int i = 0; i < runs.length(); i++) {
             JSONObject run = runs.optJSONObject(i); if (run == null) continue;
-            LinearLayout card = card();
-            card.addView(text(run.optString("local_date") + "  ·  " + status(run), 18, true));
-            TextView note = text(run.optString("activity_note", "这天没有留下活动笔记。"), 15, false);
-            note.setMaxLines(3); note.setEllipsize(TextUtils.TruncateAt.END);
-            card.addView(note, spacing(8));
+            LinearLayout day = card();
+            day.addView(text(run.optString("local_date"), 17, true));
+            String note = run.optString("activity_note", "").trim();
+            if (!note.isEmpty()) day.addView(text(note, 15, false), spacing(7));
             int rating = run.optInt("user_rating", 0);
-            card.addView(text("保存 " + run.optInt("items_saved") + " 张话题卡" + (rating > 0 ? "  ·  你的评价 " + rating + " 星" : ""), 13, false), spacing(8));
-            Button open = button("查看当天");
+            day.addView(text((rating > 0 ? "你的评价 " + rating + " 星 · " : "") + status(run), 13, false), spacing(7));
+            Button open = button("查看当天与留言");
             open.setOnClickListener(v -> { selected = run.optString("id"); render(); });
-            card.addView(open, spacing(10));
-            content.addView(card, spacing(12));
+            day.addView(open, spacing(9)); content.addView(day, spacing(10));
         }
     }
 
