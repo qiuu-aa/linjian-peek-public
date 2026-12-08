@@ -1,13 +1,13 @@
 {
-  "latest_version_name": "0.3.9.3",
-  "latest_version_code": 30903,
-  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.3.9.3/Zhangxinchuang-public-v0.3.9.3.apk",
-  "sha256": "b9376fa9d247b3268fe84a3977fe4420038fae2e2bf4392d691d4c8bbd587ab4",
+  "latest_version_name": "0.3.9.4",
+  "latest_version_code": 30904,
+  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.3.9.4/Zhangxinchuang-public-v0.3.9.4.apk",
+  "sha256": "",
   "required": false,
   "changelog": [
-    "话题小口袋改为掌心窗内的原生页面，直接查看每日活动和话题。",
-    "支持在 App 内打星、写留言和修改评价，草稿会在返回列表时保留。",
-    "沿用掌心窗已有连接验证身份，首次填写小口袋地址即可。",
-    "沿用原有固定签名，可覆盖安装。"
+    "小口袋原生首页升级：书架、阅读进度、笔记、最近的生活足迹优先显示。",
+    "预约简化为接下来想做的事；每日足迹和评价仍在「更多」中。",
+    "沿用掌心窗现有服务器与 Token，不需要网页登录、OAuth 或关联码。",
+    "保留原来的签名，可以覆盖安装。"
   ]
 }
