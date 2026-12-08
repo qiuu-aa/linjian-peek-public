@@ -597,7 +597,7 @@ public class MainActivity extends Activity {
 
         root.addView(sectionHeading("更多陪伴"), marginBottom(8));
         root.addView(actionSettingBlock("TA 的日记", "把今天看见的你，轻轻写下来。", R.drawable.ic_heart_wave, this::showDiaryHomePage), marginBottom(7));
-        root.addView(actionSettingBlock("话题小口袋", "看 TA 的每日探索，给活动打分与留言", R.drawable.ic_heart_wave, this::openPocketDashboard), marginBottom(7));
+        root.addView(actionSettingBlock(AppPrefs.companionName(this) + "的小口袋", "翻翻书架、笔记与最近的生活足迹", R.drawable.ic_heart_wave, this::openPocketDashboard), marginBottom(7));
         root.addView(guardSettingBlock("归电", "很久没回来时，" + AppPrefs.companionName(this) + "来敲门", R.drawable.ic_clock, drawerGuidian), marginBottom(7));
         root.addView(actionSettingBlock("看见", "查看屏幕并回应此刻", R.drawable.ic_eye, this::testScreenshot), marginBottom(10));
         return root;
