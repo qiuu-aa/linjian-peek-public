@@ -206,7 +206,8 @@ public class MainActivity extends Activity {
         if (quickSeeButton != null) quickSeeButton.setOnClickListener(v -> showTab("see"));
         if (quickGuardButton != null) quickGuardButton.setOnClickListener(v -> showTab("gate"));
         CompanionWindowState.recordJourney(this, "打开掌心窗", "回到今天的窗边");
-        showTab("life");
+        String destination = getIntent().getStringExtra("life_destination");
+        showTab(destination != null && java.util.Arrays.asList("life", "see", "gate", "settings").contains(destination) ? destination : "life");
         applyBottomNavigationInsets();
         playOpeningWindowAnimation();
         checkForUpdates(false);

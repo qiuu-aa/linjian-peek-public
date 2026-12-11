@@ -39,7 +39,8 @@ public class PocketActivity extends Activity {
     private TextView notice, heading;
     private Button refresh;
     private JSONObject dashboard = new JSONObject(), drafts = new JSONObject();
-    private String selected = "";
+    private String selected = "", page = "life";
+    private final java.util.Map<String, Button> navigation = new java.util.LinkedHashMap<>();
     private boolean busy = false, destroyed = false, showDaily = false;
 
     @Override protected void onCreate(Bundle state) {
@@ -47,6 +48,7 @@ public class PocketActivity extends Activity {
         theme = UITheme.current(this);
         if (state != null) {
             selected = state.getString("selected", "");
+            page = state.getString("page", "life");
             try { drafts = new JSONObject(state.getString("drafts", "{}")); } catch (Exception ignored) { }
         }
         buildRoot();
@@ -55,6 +57,7 @@ public class PocketActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected", selected);
+        state.putString("page", page);
         state.putString("drafts", drafts.toString());
         super.onSaveInstanceState(state);
     }
@@ -103,6 +106,19 @@ public class PocketActivity extends Activity {
         content.setPadding(0, dp(6), 0, dp(24));
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setPadding(dp(6), dp(6), dp(6), dp(6));
+        nav.setBackground(theme.navBar());
+        String[][] pages = {{"life", "生活"}, {"thoughts", "心事"}, {"places", "去处"}, {"together", "我们"}};
+        for (String[] item : pages) {
+            Button tab = button(item[1]);
+            tab.setMinHeight(dp(48));
+            tab.setOnClickListener(v -> { page = item[0]; selected = ""; render(); scroll.scrollTo(0, 0); });
+            navigation.put(item[0], tab);
+            nav.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        root.addView(nav, spacing(8));
+        render();
     }
 
     private void load() {
@@ -130,14 +146,85 @@ public class PocketActivity extends Activity {
             }
             selected = "";
         }
-        heading.setText(AppPrefs.companionName(this) + "的小口袋");
-        renderReadingState();
+        for (java.util.Map.Entry<String, Button> item : navigation.entrySet()) {
+            boolean active = page.equals(item.getKey());
+            item.getValue().setBackground(theme.navItem(active));
+            item.getValue().setSelected(active);
+            item.getValue().setTextColor(active ? theme.primary : theme.subtext);
+        }
+        if (page.equals("thoughts")) { heading.setText("心事"); renderThoughts(); renderPlans(); return; }
+        if (page.equals("places")) { heading.setText("去处"); renderReadingState(); return; }
+        if (page.equals("together")) { heading.setText("我们"); renderTogether(); return; }
+        heading.setText("生活");
+        renderRecent();
         renderTimeline();
-        renderPlans();
         Button older = button(showDaily ? "收起每日足迹与评价  ⌃" : "更多 · 每日足迹与评价  ﹀");
         older.setOnClickListener(v -> { showDaily = !showDaily; render(); });
         content.addView(older, spacing(18));
         if (showDaily) renderDailyRuns(runs);
+    }
+
+    private void renderRecent() {
+        LinearLayout recent = card(); recent.setBackground(theme.hero());
+        recent.addView(text(AppPrefs.companionName(this) + "最近", 21, true));
+        JSONArray entries = lifeEntries(); JSONObject last = entries == null ? null : entries.optJSONObject(0);
+        String note = last == null ? "" : last.optString("activity_note", "").trim();
+        recent.addView(text(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 16, false), spacing(12));
+        if (last != null) recent.addView(text("上次留下足迹 · " + lifeTime(last.optString("occurred_at")), 12, false), spacing(8));
+        content.addView(recent, spacing(10));
+        JSONObject shelf = dashboard.optJSONObject("bookshelf");
+        JSONArray books = shelf == null ? null : shelf.optJSONArray("books");
+        for (int i = 0; books != null && i < books.length(); i++) {
+            JSONObject book = books.optJSONObject(i);
+            if (book == null || !"reading".equals(book.optString("status"))) continue;
+            Button resume = button("接着上次 · " + book.optString("title"));
+            resume.setOnClickListener(v -> { page = "places"; render(); });
+            content.addView(resume, spacing(12)); break;
+        }
+    }
+
+    private JSONArray lifeEntries() {
+        JSONObject life = dashboard.optJSONObject("life");
+        if (life != null && life.optJSONArray("display_episodes") != null) return life.optJSONArray("display_episodes");
+        JSONObject timeline = dashboard.optJSONObject("timeline");
+        return timeline == null ? null : timeline.optJSONArray("entries");
+    }
+
+    private void renderThoughts() {
+        content.addView(text("最近在意", 20, true), spacing(10));
+        JSONObject life = dashboard.optJSONObject("life");
+        JSONArray interests = life == null ? null : life.optJSONArray("interest_leads");
+        if (interests == null || interests.length() == 0) {
+            content.addView(text("有些兴趣还在慢慢长出来，暂时不用给它们下定义。", 15, false), spacing(10));
+        } else for (int i = 0; i < interests.length(); i++) {
+            JSONObject interest = interests.optJSONObject(i); if (interest == null) continue;
+            LinearLayout panel = card(); panel.addView(text(interest.optString("title"), 17, true));
+            String question = interest.isNull("next_question") ? "" : interest.optString("next_question");
+            if (!question.isEmpty()) panel.addView(text(question, 15, false), spacing(8));
+            addLifeSource(panel, interest.optString("source_url")); content.addView(panel, spacing(10));
+        }
+        JSONArray questions = life == null ? null : life.optJSONArray("open_questions");
+        if (questions != null && questions.length() > 0) {
+            content.addView(text("还想琢磨", 19, true), spacing(18));
+            for (int i = 0; i < questions.length(); i++) {
+                JSONObject question = questions.optJSONObject(i);
+                if (question != null) content.addView(text(question.optString("question"), 15, false), spacing(12));
+            }
+        }
+    }
+
+    private void renderTogether() {
+        content.addView(text("共同留下的话，和每天的小事。", 16, false), spacing(12));
+        openPalmButton("陪伴、窗语与日记", "see");
+        openPalmButton("纪念日与守护", "gate");
+        openPalmButton("今天的日常", "life");
+        openPalmButton("陪伴与连接设置", "settings");
+    }
+
+    private void openPalmButton(String label, String tab) {
+        Button open = button(label);
+        open.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", tab)));
+        content.addView(open, spacing(12));
     }
 
     private void renderDailyRuns(JSONArray runs) {
@@ -261,7 +348,7 @@ public class PocketActivity extends Activity {
             content.addView(text("这里暂时没有同步到生活时间线。", 15, false), spacing(8));
             return;
         }
-        JSONArray entries = timeline.optJSONArray("entries");
+        JSONArray entries = lifeEntries();
         if (entries == null || entries.length() == 0) {
             content.addView(text("还没有留下新的经历。", 15, false), spacing(8));
             return;
@@ -334,6 +421,20 @@ public class PocketActivity extends Activity {
                         JSONArray entries = timeline.optJSONArray("entries"), older = page.optJSONArray("recent_episodes");
                         if (entries != null && older != null) for (int i = 0; i < older.length(); i++) entries.put(older.opt(i));
                         timeline.put("next_cursor", page.opt("next_cursor"));
+                    } catch (Exception ignored) { }
+                    JSONObject life = dashboard.optJSONObject("life");
+                    if (life != null) try {
+                        java.util.LinkedHashMap<String, JSONObject> unique = new java.util.LinkedHashMap<>();
+                        JSONArray current = life.optJSONArray("display_episodes"), olderDisplay = page.optJSONArray("display_episodes");
+                        if (olderDisplay == null) olderDisplay = page.optJSONArray("recent_episodes");
+                        for (JSONArray batch : new JSONArray[]{current, olderDisplay}) {
+                            for (int i = 0; batch != null && i < batch.length(); i++) {
+                                JSONObject entry = batch.optJSONObject(i); if (entry == null) continue;
+                                String key = entry.optString("occurrence_ref", entry.optString("episode_ref"));
+                                if (!unique.containsKey(key)) unique.put(key, entry);
+                            }
+                        }
+                        life.put("display_episodes", new JSONArray(unique.values()));
                     } catch (Exception ignored) { }
                     busy = false; refresh.setEnabled(true); notice.setText("更早经历已载入"); render();
                 });
@@ -517,7 +618,7 @@ public class PocketActivity extends Activity {
     private LinearLayout column() { LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL); return view; }
     private LinearLayout card() { LinearLayout view = column(); view.setPadding(dp(16), dp(16), dp(16), dp(16)); view.setBackground(theme.card(20, 0.7f)); return view; }
     private TextView text(String value, int size, boolean bold) { TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(bold ? theme.text : theme.subtext); view.setLineSpacing(dp(4), 1f); if (bold) view.setTypeface(Typeface.DEFAULT_BOLD); return view; }
-    private Button button(String label) { Button view = new Button(this); view.setText(label); view.setAllCaps(false); view.setTextSize(14); view.setTextColor(theme.text); view.setBackground(theme.chip(false)); return view; }
+    private Button button(String label) { Button view = new Button(this); view.setText(label); view.setAllCaps(false); view.setTextSize(14); view.setMinHeight(dp(48)); view.setTextColor(theme.text); view.setBackground(theme.chip(false)); return view; }
     private LinearLayout.LayoutParams spacing(int top) { LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(top); return params; }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }
