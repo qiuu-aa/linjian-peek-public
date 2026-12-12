@@ -5,6 +5,11 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import java.util.HashSet;
+import java.util.Set;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
@@ -71,7 +76,7 @@ public class LifeActivity extends Activity {
         connection = connectionIdentity();
         NowState.start(this);
         buildRoot();
-        if (pocketOrigin().isEmpty()) { notice.setText("先在连接设置里填写你的小口袋地址"); configure(); } else load();
+        if (pocketOrigin().isEmpty()) { showNotice("先在连接设置里填写你的小口袋地址"); configure(); } else load();
     }
 
     @Override protected void onResume() {
@@ -105,34 +110,105 @@ public class LifeActivity extends Activity {
         if (!selected.isEmpty()) { rememberPosition(); selected = ""; render(); restorePosition(); } else super.onBackPressed();
     }
 
+    private static final int BOOK = R.drawable.ic_book, TRIP = R.drawable.ic_trip,
+            GAME = R.drawable.ic_game, INTEREST = R.drawable.ic_eye, STORY = R.drawable.ic_clock,
+            US = R.drawable.ic_heart_wave, IDEA = R.drawable.ic_cloud;
+
+    private int tint(int icon) {
+        if (icon == BOOK) return 0xff6493c4;
+        if (icon == TRIP || icon == R.drawable.ic_shield) return 0xffdb9b39;
+        if (icon == INTEREST || icon == R.drawable.ic_home) return 0xff659e72;
+        if (icon == GAME || icon == IDEA) return 0xffa17bc5;
+        return icon == US ? 0xffcf7292 : theme.primary;
+    }
+
+    private Drawable icon(int id) {
+        int hue = tint(id);
+        GradientDrawable wash = theme.card(9, 0);
+        wash.setColor(UITheme.blend(theme.card, hue, theme.dark ? .40f : .30f));
+        Drawable line = getDrawable(id).mutate();
+        line.setTint(UITheme.blend(theme.text, hue, theme.dark ? .34f : .52f));
+        LayerDrawable pair = new LayerDrawable(new Drawable[]{wash, line});
+        pair.setLayerInset(0, dp(1), dp(6), dp(7), dp(2));
+        pair.setLayerInset(1, dp(2), dp(1), dp(1), dp(2));
+        pair.setBounds(0,0,dp(26),dp(26));
+        return pair;
+    }
+
+    private TextView title(int id, String value) {
+        TextView v = text(value, 16, true);
+        v.setCompoundDrawablesRelative(icon(id), null, null, null);
+        v.setCompoundDrawablePadding(dp(10));
+        return v;
+    }
+
+    private LinearLayout paper(int id) {
+        LinearLayout v = card();
+        GradientDrawable bg = theme.card(19, 0);
+        bg.setColor(UITheme.blend(theme.card, tint(id), theme.dark ? .19f : .18f));
+        v.setBackground(bg);
+        return v;
+    }
+
+    private void section(String name) {
+        content.addView(text(name, 20, true), spacing(content.getChildCount()==0 ? 6 : 26));
+    }
+
+    private TextView summary(String value, int lines) {
+        TextView v = text(value, 15, false);
+        v.setMaxLines(lines); v.setEllipsize(TextUtils.TruncateAt.END);
+        return v;
+    }
+
+    private Button link(String label) {
+        Button v = button(label);
+        v.setBackground(theme.navItem(false)); v.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        v.setPadding(dp(4),0,dp(4),0);
+        return v;
+    }
+
+    private void changePage(String name) {
+        rememberPosition(); page = name; selected = ""; render(); restorePosition();
+    }
+
+    private String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (android.content.pm.PackageManager.NameNotFoundException ignored) { return ""; }
+    }
+
     private void buildRoot() {
         LinearLayout root = column();
-        root.setPadding(dp(18), dp(22), dp(18), dp(12));
-        root.setBackground(theme.background());
-        getWindow().setStatusBarColor(theme.bgTop);
+        root.setPadding(dp(18), dp(12), dp(18), dp(10));
+        int background = theme.name.equals("白桃粉") ? 0xfffaf8f2 : theme.bgTop;
+        root.setBackgroundColor(background);
+        getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(theme.bgBottom);
         getWindow().getDecorView().setSystemUiVisibility(theme.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         setContentView(root);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("掌心窗", 14, true);
-        header.addView(back, new LinearLayout.LayoutParams(dp(76), dp(44)));
-        heading = text(AppPrefs.companionName(this) + "的小口袋", 22, true);
+        heading = text("", 27, true);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(header);
-        root.addView(text("读过的书，走过的路，偶尔冒出的念头。", 13, false), spacing(10));
-        LinearLayout controls = new LinearLayout(this);
-        refresh = button("刷新");
+        refresh = link("刷新");
         refresh.setOnClickListener(v -> { rememberPosition(); load(); });
-        controls.addView(refresh, new LinearLayout.LayoutParams(0, dp(42), 1));
-        Button settings = button("设置");
-        settings.setOnClickListener(v -> { if (!busy) configure(); });
-        controls.addView(settings, new LinearLayout.LayoutParams(0, dp(42), 1));
-        if (review == null) root.addView(controls, spacing(12));
-        else root.addView(text("离线验收 · 生活纪事节选与独立旅行实验", 13, false), spacing(10));
+        if (review == null) header.addView(refresh);
+        Button settings = link("");
+        settings.setContentDescription("设置");
+        settings.setGravity(Gravity.CENTER);
+        settings.setCompoundDrawablesRelative(icon(R.drawable.ic_settings),null,null,null);
+        settings.setPadding(dp(11),0,dp(11),0);
+        settings.setOnClickListener(v -> {
+            if (review == null) { if (!busy) configure(); return; }
+            dialogBuilder().setTitle("关于掌心窗 · 生活验收")
+                .setMessage("离线只读版本 · " + versionName() + "\n生活与心事摘自小口袋的纪事和读书笔记。南京旅程来自独立游客实验。")
+                .setNeutralButton("主题与设置", (dialog, which) -> openPalm("settings")).setPositiveButton("合上", null).show();
+        });
+        header.addView(settings, new LinearLayout.LayoutParams(dp(48), -2));
+        root.addView(header);
         notice = text("", 13, false);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        root.addView(notice, spacing(10));
+        notice.setVisibility(View.GONE);
+        root.addView(notice);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         content = column();
@@ -145,8 +221,12 @@ public class LifeActivity extends Activity {
         String[][] pages = {{"life", "生活"}, {"thoughts", "心事"}, {"places", "去处"}, {"together", "我们"}};
         for (String[] item : pages) {
             Button tab = button(item[1]);
-            tab.setMinHeight(dp(48));
-            tab.setOnClickListener(v -> { rememberPosition(); page = item[0]; selected = ""; render(); restorePosition(); });
+            tab.setPadding(0,dp(5),0,dp(5));
+            tab.setTextSize(13);
+            int symbol = item[0].equals("life") ? STORY : item[0].equals("thoughts") ? INTEREST : item[0].equals("places") ? TRIP : US;
+            tab.setCompoundDrawablesRelative(null,icon(symbol),null,null);
+            tab.setMinHeight(dp(52));
+            tab.setOnClickListener(v -> changePage(item[0]));
             navigation.put(item[0], tab);
             nav.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -166,7 +246,7 @@ public class LifeActivity extends Activity {
 
     private void load() {
         if (busy) return;
-        busy = true; refresh.setEnabled(false); notice.setText("正在载入生活足迹…");
+        busy = true; refresh.setEnabled(false); showNotice("正在载入生活足迹…");
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
@@ -174,7 +254,7 @@ public class LifeActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     dashboard = data; busy = false; refresh.setEnabled(true);
-                    notice.setText(""); render(); restorePosition();
+                    showNotice(""); render(); restorePosition();
                 });
             } catch (Exception error) { showError(error); }
         });
@@ -194,38 +274,70 @@ public class LifeActivity extends Activity {
             boolean active = page.equals(item.getKey());
             item.getValue().setBackground(theme.navItem(active));
             item.getValue().setSelected(active);
-            item.getValue().setTextColor(active ? theme.primary : theme.subtext);
+            item.getValue().setTextColor(active ? theme.text : UITheme.blend(theme.text, theme.subtext, .55f));
         }
-        if (page.equals("thoughts")) { heading.setText("心事"); renderThoughts(); renderPlans(); return; }
-        if (page.equals("places")) { heading.setText("去处"); renderDestinations(); renderReadingState(); return; }
+        if (page.equals("thoughts")) { heading.setText("心事"); renderThoughts(); return; }
+        if (page.equals("places")) { heading.setText("去处"); renderDestinations(); return; }
         if (page.equals("together")) { heading.setText("我们"); renderTogether(); return; }
         heading.setText("生活");
         renderRecent();
         renderTimeline();
-        Button older = button(showDaily ? "收起每日足迹与评价  ⌃" : "更多 · 每日足迹与评价  ﹀");
+        Button older = link(showDaily ? "收起每日足迹与评价  ⌃" : "更多 · 每日足迹与评价  ﹀");
         older.setOnClickListener(v -> { showDaily = !showDaily; render(); });
         content.addView(older, spacing(18));
         if (showDaily) renderDailyRuns(runs);
     }
 
+    private AlertDialog.Builder dialogBuilder() {
+        return new AlertDialog.Builder(this, theme.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
+    }
+
+    private void showNotice(String value) {
+        notice.setText(value);
+        notice.setVisibility(value.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private String readable(String note) {
+        String value = note.trim();
+        if (review != null) value = value.replace("（游客联调）", "").replaceFirst("^生产读写验收时，", "");
+        return value.replaceFirst("^阅读《[^》]+》正文\\s*[\\d,]+[–—-][\\d,]+\\s*/\\s*[\\d,]+\\s*字符。?", "");
+    }
+
+    private JSONObject recentEntry() {
+        JSONArray entries = lifeEntries();
+        return review != null ? review.optJSONObject("recent") : entries == null ? null : entries.optJSONObject(0);
+    }
+
     private void renderRecent() {
-        LinearLayout recent = card(); recent.setBackground(theme.hero());
-        recent.addView(text(AppPrefs.companionName(this) + "最近", 21, true));
-        JSONArray entries = lifeEntries(); JSONObject last = entries == null ? null : entries.optJSONObject(0);
-        if (review != null) last = review.optJSONObject("recent");
-        String note = last == null ? "" : last.optString("activity_note", "").trim();
-        recent.addView(text(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 16, false), spacing(12));
-        if (last != null) recent.addView(text("上次留下足迹 · " + lifeTime(last.optString("occurred_at")), 12, false), spacing(8));
-        content.addView(recent, spacing(10));
+        LinearLayout recent = paper(INTEREST);
+        recent.addView(text("最近", 20, true));
+        JSONObject last = recentEntry();
+        String note = last == null ? "" : readable(last.optString("activity_note", ""));
+        recent.addView(summary(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 3), spacing(9));
+        if (last != null) {
+            recent.addView(text(lifeTime(last.optString("occurred_at")), 12, false), spacing(8));
+            recent.setOnClickListener(v -> showEpisode(last));
+        }
+        content.addView(recent, spacing(8));
+        continuation();
+    }
+
+    private void continuation() {
         JSONObject shelf = dashboard.optJSONObject("bookshelf");
         JSONArray books = shelf == null ? null : shelf.optJSONArray("books");
+        JSONObject latest = null;
         for (int i = 0; books != null && i < books.length(); i++) {
             JSONObject book = books.optJSONObject(i);
             if (book == null || !"reading".equals(book.optString("status"))) continue;
-            Button resume = button("接着上次 · " + book.optString("title"));
-            resume.setOnClickListener(v -> { page = "places"; render(); });
-            content.addView(resume, spacing(12)); break;
+            if (latest == null || book.optString("last_read_at","").compareTo(latest.optString("last_read_at","")) > 0) latest = book;
         }
+        if (latest == null) return;
+        JSONObject book = latest;
+        Button resume = link("接着上次  ·  " + book.optString("title").split("[:：]", 2)[0] + "   ›");
+        resume.setCompoundDrawablesRelative(icon(BOOK), null, null, null);
+        resume.setCompoundDrawablePadding(dp(10));
+        resume.setOnClickListener(v -> loadBookNotes(book));
+        content.addView(resume, spacing(10));
     }
 
     private JSONArray lifeEntries() {
@@ -236,87 +348,133 @@ public class LifeActivity extends Activity {
     }
 
     private void renderThoughts() {
-        JSONObject lifeData = dashboard.optJSONObject("life");
-        JSONArray threads = lifeData == null ? null : lifeData.optJSONArray("threads");
-        for (int i = 0; threads != null && i < threads.length(); i++) {
-            JSONObject thread = threads.optJSONObject(i); if (thread == null) continue;
-            LinearLayout panel = card();
-            String kind = thread.optString("kind");
-            String label = kind.equals("interest") ? "兴趣" : kind.equals("belief") ? "现在的理解" : kind.equals("intention") ? "想做的事" : "一个念头";
-            panel.addView(text(label + " · " + thread.optString("title"), 17, true));
-            panel.addView(text(thread.optString("body"), 15, false), spacing(8));
-            JSONArray sources = thread.optJSONArray("sources");
-            if (sources != null && sources.length() > 0) {
-                Button source = button("翻开相关纪事");
-                source.setOnClickListener(v -> {
-                    StringBuilder notes = new StringBuilder();
-                    for (int j = 0; j < sources.length(); j++) {
-                        JSONObject entry = sources.optJSONObject(j); if (entry == null) continue;
-                        notes.append(lifeTime(entry.optString("occurred_at"))).append("\n").append(entry.optString("activity_note")).append("\n\n");
-                    }
-                    new AlertDialog.Builder(this).setTitle(thread.optString("title")).setMessage(notes.toString()).setPositiveButton("合上", null).show();
-                });
-                panel.addView(source, spacing(8));
-            }
-            Button history = button("看看它的来路");
-            history.setOnClickListener(v -> loadThreadHistory(thread));
-            panel.addView(history, spacing(8)); content.addView(panel, spacing(12));
-        }
-        Button paused = button("暂放与曾经的心事");
-        paused.setOnClickListener(v -> loadThreadArchive(0));
-        content.addView(paused, spacing(10));
-
-        content.addView(text("最近在意", 20, true), spacing(10));
         JSONObject life = dashboard.optJSONObject("life");
-        JSONArray interests = life == null ? null : life.optJSONArray("interest_leads");
-        if (interests == null || interests.length() == 0) {
-            content.addView(text("有些兴趣还在慢慢长出来，暂时不用给它们下定义。", 15, false), spacing(10));
-        } else for (int i = 0; i < interests.length(); i++) {
-            JSONObject interest = interests.optJSONObject(i); if (interest == null) continue;
-            LinearLayout panel = card(); panel.addView(text(interest.optString("title"), 17, true));
-            String question = interest.isNull("next_question") ? "" : interest.optString("next_question");
-            if (!question.isEmpty()) panel.addView(text(question, 15, false), spacing(8));
-            addLifeSource(panel, interest.optString("source_url")); content.addView(panel, spacing(10));
-        }
+        JSONArray threads = life == null ? null : life.optJSONArray("threads");
+        JSONArray leads = life == null ? null : life.optJSONArray("interest_leads");
         JSONArray questions = life == null ? null : life.optJSONArray("open_questions");
-        if (questions != null && questions.length() > 0) {
-            content.addView(text("还想琢磨", 19, true), spacing(18));
-            for (int i = 0; i < questions.length(); i++) {
-                JSONObject question = questions.optJSONObject(i);
-                if (question != null) content.addView(text(question.optString("question"), 15, false), spacing(12));
+        Set<String> seen = new HashSet<>();
+        Set<String> prompts = new HashSet<>();
+        for (int group : new int[]{INTEREST, IDEA, TRIP}) {
+            section(group == INTEREST ? "近期兴趣" : group == IDEA ? "现在的理解" : "以后想做");
+            int start = content.getChildCount();
+            for (int i = 0; threads != null && i < threads.length(); i++) {
+                JSONObject thread = threads.optJSONObject(i); if (thread == null) continue;
+                String kind = thread.optString("kind");
+                int category = kind.equals("interest") ? INTEREST : kind.equals("intention") ? TRIP : IDEA;
+                if (category != group) continue;
+                LinearLayout panel = paper(group);
+                panel.addView(title(group == TRIP ? STORY : group, thread.optString("title")));
+                String preview = readable(thread.optString("body"));
+                if (group == INTEREST) {
+                    JSONArray refs = thread.optJSONArray("source_refs");
+                    for (int j = 0; refs != null && j < refs.length(); j++) seen.add(refs.optString(j));
+                    for (int j = 0; questions != null && j < questions.length(); j++) {
+                        JSONObject q = questions.optJSONObject(j);
+                        if (q != null && containsRef(refs, q.optString("episode_ref"))) {
+                            preview = q.optString("question");
+                            prompts.add(preview);
+                            break;
+                        }
+                    }
+                }
+                panel.addView(summary(preview, 3), spacing(8));
+                panel.setOnClickListener(v -> loadThreadHistory(thread));
+                content.addView(panel, spacing(10));
             }
+            if (group == INTEREST) for (int i = 0; leads != null && i < leads.length(); i++) {
+                JSONObject lead = leads.optJSONObject(i);
+                if (lead == null || seen.contains(lead.optString("episode_ref", lead.optString("id")))) continue;
+                LinearLayout panel = paper(INTEREST);
+                panel.addView(title(INTEREST, lead.optString("title")));
+                String question = lead.optString("next_question", "");
+                if (!question.isEmpty() && prompts.add(question)) panel.addView(text(question, 15, false), spacing(8));
+                addLifeSource(panel, lead.optString("source_url"));
+                content.addView(panel, spacing(10));
+            }
+            if (group == TRIP) {
+                for (int i = 0; questions != null && i < questions.length(); i++) {
+                    JSONObject q = questions.optJSONObject(i);
+                    if (q == null || !prompts.add(q.optString("question"))) continue;
+                    LinearLayout panel = paper(group);
+                    panel.addView(text(q.optString("question"), 15, false));
+                    content.addView(panel, spacing(10));
+                }
+                renderPlans();
+            }
+            if (start == content.getChildCount()) content.addView(text("还没有留下记录。", 15, false), spacing(10));
         }
+        Button paused = link("暂放与曾经的心事  ›");
+        paused.setOnClickListener(v -> loadThreadArchive(0));
+        content.addView(paused, spacing(16));
+    }
+
+    private boolean containsRef(JSONArray refs, String ref) {
+        for (int i = 0; refs != null && i < refs.length(); i++) if (!ref.isEmpty() && ref.equals(refs.optString(i))) return true;
+        return false;
     }
 
     private void renderTogether() {
-        content.addView(text("共同留下的话，和每天的小事。", 16, false), spacing(12));
-        openPalmButton("陪伴、窗语与日记", "see");
-        openPalmButton("纪念日与守护", "gate");
-        openPalmButton("今天的日常", "life");
-        openPalmButton("陪伴与连接设置", "settings");
+        section("交流与陪伴");
+        openPalmButton(US, "陪伴、窗语与日记", "see");
+        section("纪念与守护");
+        openPalmButton(R.drawable.ic_shield, "纪念日与守护", "gate");
+        section("日常与设置");
+        openPalmButton(R.drawable.ic_home, "今天的日常", "life");
+        openPalmButton(R.drawable.ic_settings, "陪伴与连接设置", "settings");
     }
 
-    private void openPalmButton(String label, String tab) {
-        Button open = button(label);
-        open.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", tab)));
-        content.addView(open, spacing(12));
+    private void openPalm(String tab) {
+        startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", tab));
+    }
+
+    private void openPalmButton(int symbol, String label, String tab) {
+        LinearLayout row = paper(symbol);
+        row.addView(title(symbol, label + "   ›"));
+        row.setOnClickListener(v -> openPalm(tab));
+        content.addView(row, spacing(10));
     }
 
     private void loadThreadHistory(JSONObject thread) { loadThreadHistory(thread, 0); }
     private void loadThreadHistory(JSONObject thread, int offset) {
         final String requestConnection = connectionIdentity();
+        JSONObject life = dashboard.optJSONObject("life");
+        JSONArray questions = life == null ? null : life.optJSONArray("open_questions");
         network.execute(() -> {
             try {
                 JSONObject result = request("/api/palm/life-threads?offset=" + offset + "&id=" + java.net.URLEncoder.encode(thread.optString("id"), "UTF-8"), null);
-                JSONArray revisions = result.optJSONArray("revisions"); StringBuilder body = new StringBuilder();
-                for (int i = 0; revisions != null && i < revisions.length(); i++) {
+                JSONArray revisions = result.optJSONArray("revisions");
+                StringBuilder body = new StringBuilder();
+                if (offset == 0) {
+                    body.append(readable(thread.optString("body")));
+                    for (int i = 0; questions != null && i < questions.length(); i++) {
+                        JSONObject q = questions.optJSONObject(i);
+                        if (q != null && containsRef(thread.optJSONArray("source_refs"), q.optString("episode_ref")))
+                            body.append("\n\n").append(q.optString("question"));
+                    }
+                    body.append("\n\n相关经历\n");
+                    JSONArray sources = thread.optJSONArray("sources");
+                    boolean linked = false;
+                    for (int i = 0; sources != null && i < sources.length(); i++) {
+                        JSONObject entry = sources.optJSONObject(i); if (entry == null) continue;
+                        body.append(lifeTime(entry.optString("occurred_at"))).append(" · ").append(activityLabel(entry.optString("activity"))).append("\n");
+                        String note = readable(entry.optString("activity_note"));
+                        if (!note.equals(readable(thread.optString("body")))) body.append(note).append("\n");
+                        linked = true;
+                    }
+                    if (!linked) body.append("暂无相关经历\n");
+                }
+                body.append("\n想法的变化\n");
+                boolean unchanged = revisions == null || revisions.length() == 0 ||
+                    (offset == 0 && revisions.length() == 1 && thread.optInt("revision") == 1);
+                if (unchanged) body.append("暂无变化记录");
+                for (int i = 0; !unchanged && i < revisions.length(); i++) {
                     JSONObject r = revisions.optJSONObject(i); if (r == null) continue;
                     body.append(lifeTime(r.optString("created_at"))).append(" · ").append(threadState(r.optString("state"))).append("\n").append(r.optString("body")).append("\n").append(r.optString("reason")).append("\n\n");
                 }
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
-                    AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(thread.optString("title"))
-                        .setMessage(body.length() == 0 ? "还没有更多记录" : body.toString()).setNegativeButton("合上", null);
+                    AlertDialog.Builder dialog = dialogBuilder().setTitle(thread.optString("title"))
+                        .setMessage(body.toString()).setNegativeButton("合上", null);
                     if (review == null) dialog.setNeutralButton("整理这件心事", (d, w) -> chooseThreadState(thread));
                     if (!result.isNull("next_revision_offset")) dialog.setPositiveButton("更早的变化", (d, w) -> loadThreadHistory(thread, result.optInt("next_revision_offset")));
                     dialog.show();
@@ -326,7 +484,7 @@ public class LifeActivity extends Activity {
     }
     private void chooseThreadState(JSONObject thread) {
         String[] states = {"active", "paused", "abandoned", "resolved"};
-        new AlertDialog.Builder(this).setTitle(thread.optString("title"))
+        dialogBuilder().setTitle(thread.optString("title"))
             .setItems(new String[]{"重新拾起", "先放一放", "决定放下", "已有答案"}, (d, which) -> saveThreadState(thread, states[which])).setNegativeButton("暂不改动", null).show();
     }
     private void saveThreadState(JSONObject thread, String state) {
@@ -336,7 +494,7 @@ public class LifeActivity extends Activity {
             for (String key : new String[]{"id", "kind", "title", "body", "source_refs", "related_thread_ids"}) body.put(key, thread.get(key));
             body.put("expected_revision", thread.getInt("revision")); body.put("state", state);
             body.put("event_key", java.util.UUID.randomUUID().toString()); body.put("reason", "在掌心窗里整理了这件心事");
-        } catch (Exception error) { notice.setText("先刷新这件心事，再试一次"); return; }
+        } catch (Exception error) { showNotice("先刷新这件心事，再试一次"); return; }
         busy = true; refresh.setEnabled(false);
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
@@ -364,7 +522,7 @@ public class LifeActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
-                    AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("心事的来去").setItems(labels.toArray(new String[0]), (d, which) -> loadThreadHistory(items.get(which))).setNegativeButton("合上", null);
+                    AlertDialog.Builder dialog = dialogBuilder().setTitle("心事的来去").setItems(labels.toArray(new String[0]), (d, which) -> loadThreadHistory(items.get(which))).setNegativeButton("合上", null);
                     if (!result.isNull("next_offset")) dialog.setPositiveButton("更早的", (d, which) -> loadThreadArchive(result.optInt("next_offset")));
                     if (items.isEmpty()) dialog.setMessage("这里还没有留下心事。也可以在聊天时慢慢整理。");
                     dialog.show();
@@ -384,44 +542,45 @@ public class LifeActivity extends Activity {
             LinearLayout day = card();
             day.addView(text(run.optString("local_date"), 17, true));
             String note = run.optString("activity_note", "").trim();
-            if (!note.isEmpty()) day.addView(text(note, 15, false), spacing(7));
+            if (!note.isEmpty()) day.addView(summary(readable(note), 2), spacing(7));
             int rating = run.optInt("user_rating", 0);
             day.addView(text((rating > 0 ? "你的评价 " + rating + " 星 · " : "") + status(run), 13, false), spacing(7));
-            Button open = button("查看当天与留言");
+            Button open = link("查看当天与留言  ›");
             open.setOnClickListener(v -> { rememberPosition(); selected = run.optString("id"); render(); restorePosition(); });
             day.addView(open, spacing(9)); content.addView(day, spacing(10));
         }
     }
 
     private void renderDestinations() {
-        content.addView(text("想去哪里走走", 19, true), spacing(14));
+        continuation();
         JSONObject life = dashboard.optJSONObject("life");
         JSONArray trips = life == null ? null : life.optJSONArray("journeys");
+        if (trips != null && trips.length() > 0) section("旅行手记");
         for (int i = 0; trips != null && i < trips.length(); i++) {
             JSONObject trip = trips.optJSONObject(i); if (trip == null) continue;
-            LinearLayout panel = card(); panel.setBackground(theme.hero());
-            panel.addView(text("旅行手记 · " + lifeTime(trip.optString("occurred_at")), 14, true));
-            panel.addView(text(trip.optString("activity_note"), 16, false), spacing(9));
-            JSONArray actions = trip.optJSONArray("actions");
-            for (int j = 0; actions != null && j < actions.length(); j++) {
-                JSONObject action = actions.optJSONObject(j);
-                if (action != null && "succeeded".equals(action.optString("status")))
-                    panel.addView(text(action.optString("result"), 13, false), spacing(6));
-            }
-            content.addView(panel, spacing(12));
+            LinearLayout panel = paper(TRIP);
+            String[] note = readable(trip.optString("activity_note")).split("\n", 3);
+            panel.addView(title(TRIP, note.length > 1 ? note[0] : "旅途中"));
+            panel.addView(summary(note.length > 1 ? note[1] : note[0], 3), spacing(9));
+            panel.addView(text(lifeTime(trip.optString("occurred_at")), 12, false), spacing(8));
+            panel.setOnClickListener(v -> showEpisode(trip));
+            content.addView(panel, spacing(10));
         }
-        Button toy = button("Cedar Toy · 玩一会儿、去旅行");
+        renderReadingState();
+        section("游戏与探索");
+        Button toy = link("Cedar Toy · 玩一会儿、去旅行  ›");
+        toy.setCompoundDrawablesRelative(icon(GAME),null,null,null);
+        toy.setCompoundDrawablePadding(dp(10));
         toy.setOnClickListener(v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://toy.cedarstar.org/"))); }
-            catch (Exception ignored) { notice.setText("没有找到可打开的浏览器"); }
+            catch (Exception ignored) { showNotice("没有找到可打开的浏览器"); }
         });
         content.addView(toy, spacing(10));
-        content.addView(text("游戏与旅行保留各自的账号和存档，沿着上次的足迹，也可以找个新地方。", 13, false), spacing(7));
         content.addView(text("心有灵犀 · 在与先生的聊天中继续原来的游戏。", 14, false), spacing(10));
     }
 
     private void renderReadingState() {
-        content.addView(text("书架", 19, true), spacing(14));
+        section("书架");
         JSONObject shelf = dashboard.optJSONObject("bookshelf");
         JSONArray books = shelf == null ? null : shelf.optJSONArray("books");
         if (books == null || books.length() == 0) {
@@ -430,24 +589,8 @@ public class LifeActivity extends Activity {
         }
         for (int i = 0; i < books.length(); i++) {
             JSONObject b = books.optJSONObject(i); if (b == null) continue;
-            LinearLayout card = card();
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.TOP);
-
-            LinearLayout cover = column();
-            cover.setPadding(dp(10), dp(14), dp(8), dp(8));
-            cover.setBackground(theme.hero());
-            TextView shape = text("◇\n△  ○", 27, true);
-            shape.setTextColor(theme.text);
-            cover.addView(shape);
-            row.addView(cover, new LinearLayout.LayoutParams(dp(82), dp(118)));
-
-            LinearLayout bookInfo = column();
-            LinearLayout.LayoutParams bookLayout = new LinearLayout.LayoutParams(0, -2, 1);
-            bookLayout.leftMargin = dp(14);
-            row.addView(bookInfo, bookLayout);
-            bookInfo.addView(text(b.optString("title"), 17, true));
+            LinearLayout bookInfo = paper(BOOK);
+            bookInfo.addView(title(BOOK, b.optString("title")));
             String author = b.optString("author", "").trim();
             if (!author.isEmpty()) bookInfo.addView(text(author, 13, false), spacing(4));
             String state = b.optString("status");
@@ -457,68 +600,68 @@ public class LifeActivity extends Activity {
             ProgressBar progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             progressBar.setIndeterminate(false);
             progressBar.setMax(1000); progressBar.setProgress((int) Math.round(progress * 1000));
-            progressBar.setProgressTintList(ColorStateList.valueOf(theme.primary));
+            progressBar.setProgressTintList(ColorStateList.valueOf(tint(BOOK)));
             progressBar.setProgressBackgroundTintList(ColorStateList.valueOf(theme.line));
             bookInfo.addView(progressBar, spacing(5));
-            card.addView(row);
-
-            String note = b.optString("note", "").trim();
-            if (!note.isEmpty()) card.addView(text("最近的笔记\n“" + note + "”", 14, false), spacing(12));
-            if (!b.isNull("last_read_at")) card.addView(text("上次翻书 · " + lifeTime(b.optString("last_read_at")), 12, false), spacing(8));
-            Button notes = button("翻翻笔记和阅读记录");
-            notes.setOnClickListener(v -> loadBookNotes(b));
-            card.addView(notes, spacing(12));
-            addLifeSource(card, b.optString("source_url"));
-            content.addView(card, spacing(10));
+            bookInfo.setOnClickListener(v -> loadBookNotes(b));
+            content.addView(bookInfo, spacing(10));
         }
     }
 
     private void renderPlans() {
         JSONObject autonomy = dashboard.optJSONObject("autonomy"); if (autonomy == null) return;
         JSONArray appointments = autonomy.optJSONArray("appointments");
-        content.addView(text("接下来想做的事", 19, true), spacing(20));
-        int count = 0;
         for (int i = 0; appointments != null && i < appointments.length(); i++) {
             JSONObject a = appointments.optJSONObject(i); if (a == null) continue;
             String state = a.optString("status");
             if (!state.equals("pending") && !state.equals("claimed")) continue;
             String type = a.optString("intent_type");
             String label = type.equals("reading") ? "继续读书" : type.equals("exploration") ? "再去逛逛" : type.equals("review") ? "翻翻以前的收藏" : "自由活动";
-            LinearLayout card = card();
-            card.addView(text("◷  " + lifeTime(a.optString("due_at")) + " · " + label, 16, true));
+            LinearLayout card = paper(TRIP);
+            card.addView(title(STORY, lifeTime(a.optString("due_at")) + " · " + label));
             String reason = a.optString("reason", "").trim();
             if (!reason.isEmpty()) card.addView(text(reason, 14, false), spacing(7));
             content.addView(card, spacing(10));
-            count++;
         }
-        if (count == 0) content.addView(text("还没有新的安排，想做什么时再决定。", 15, false), spacing(8));
     }
 
     private void loadBookNotes(JSONObject book) {
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
-                JSONObject detail = request("/api/palm/bookshelf?book_id=" + java.net.URLEncoder.encode(book.optString("id"), "UTF-8"), null);
-                StringBuilder body = new StringBuilder(); JSONArray chapters = book.optJSONArray("chapters");
+                JSONObject result = request("/api/palm/bookshelf?book_id=" + java.net.URLEncoder.encode(book.optString("id"), "UTF-8"), null);
+                String latest = readable(book.optString("note",""));
+                StringBuilder body = new StringBuilder();
+                if (!latest.isEmpty()) body.append(latest).append("\n\n");
+                if (!book.isNull("last_read_at")) body.append("上次翻书 · ").append(lifeTime(book.optString("last_read_at"))).append("\n");
+                JSONArray chapters = book.optJSONArray("chapters");
                 for (int i = 0; chapters != null && i < chapters.length(); i++) {
                     JSONObject chapter = chapters.optJSONObject(i); if (chapter != null) body.append(chapter.optString("title")).append(chapter.optInt("position") < book.optInt("max_position") ? " · 已读到" : " · 尚未读到").append("\n");
                 }
-                JSONArray sessions = detail.optJSONArray("sessions");
+                JSONArray sessions = result.optJSONArray("sessions");
                 for (int i = 0; sessions != null && i < sessions.length(); i++) {
                     JSONObject receipt = sessions.optJSONObject(i); if (receipt == null) continue;
+                    String note = readable(receipt.optString("note", ""));
+                    if (i == 0 && !latest.isEmpty() && latest.equals(note) && "committed".equals(receipt.optString("status"))) continue;
                     String status = receipt.optString("status");
                     body.append("\n").append(status.equals("committed") ? "读过的片段" : status.equals("failed") ? "这次未能读到" : "取来的片段 · 尚未确认读过");
-                    if (!receipt.isNull("note")) body.append("\n").append(receipt.optString("note"));
+                    if (!receipt.isNull("note")) body.append("\n").append(note);
                     if (!receipt.isNull("error")) body.append("\n这次读取遇到了一点问题，没有计入阅读进度。");
                 }
-                runOnUiThread(() -> { if (!destroyed && requestConnection.equals(connectionIdentity())) new AlertDialog.Builder(this).setTitle(book.optString("title")).setMessage(body.toString()).setPositiveButton("关闭", null).show(); });
+                runOnUiThread(() -> {
+                    if (destroyed || !requestConnection.equals(connectionIdentity())) return;
+                    LinearLayout detail = column();
+                    detail.addView(text(body.toString(), 15, false));
+                    addLifeSource(detail, book.optString("source_url"));
+                    showDetail(book.optString("title"), detail);
+                });
             } catch (Exception error) { showError(error); }
         });
     }
 
     private void renderTimeline() {
         JSONObject timeline = dashboard.optJSONObject("timeline");
-        content.addView(text("最近的足迹", 19, true), spacing(20));
+        section("最近的足迹");
         if (timeline == null) {
             content.addView(text("这里暂时没有同步到生活时间线。", 15, false), spacing(8));
             return;
@@ -528,42 +671,31 @@ public class LifeActivity extends Activity {
             content.addView(text("还没有留下新的经历。", 15, false), spacing(8));
             return;
         }
+        JSONObject recent = recentEntry();
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.optJSONObject(i); if (entry == null) continue;
             JSONObject experience = entry.optJSONObject("experience");
             JSONObject choice = experience == null ? null : experience.optJSONObject("choice");
-            String activity = entry.optString("kind").equals("contact") ? "陪伴" : activityLabel(choice == null ? "" : choice.optString("activity"));
-            LinearLayout panel = card();
-            panel.addView(text(activity + " · " + sourceLabel(entry.optString("source")), 16, true));
-            panel.addView(text(lifeTime(entry.optString("occurred_at")), 12, false), spacing(4));
-            String note = entry.optString("activity_note", "").trim();
-            if (!note.isEmpty()) panel.addView(text(note, 15, false), spacing(9));
-            if (experience != null) {
-                JSONObject interest = experience.optJSONObject("interest");
-                if (interest != null && !interest.optString("topic").isEmpty()) {
-                    panel.addView(text("还在琢磨 · " + interest.optString("topic"), 13, false), spacing(8));
-                }
-            }
-            LinearLayout detail = column(); detail.setVisibility(View.GONE);
-            addEpisodeDetails(detail, entry);
-            JSONArray related = entry.optJSONArray("related_episodes");
-            for (int j = 0; related != null && j < related.length(); j++) {
-                JSONObject record = related.optJSONObject(j); if (record == null) continue;
-                String extra = record.optString("activity_note", "").trim();
-                if (!extra.isEmpty() && !extra.equals(note)) detail.addView(text(extra, 14, false), spacing(9));
-                addEpisodeDetails(detail, record);
-            }
-            if (detail.getChildCount() > 0) {
-                Button expand = button("翻开这段经历  ﹀");
-                expand.setOnClickListener(v -> {
-                    boolean open = detail.getVisibility() != View.VISIBLE;
-                    detail.setVisibility(open ? View.VISIBLE : View.GONE);
-                    expand.setText(open ? "收起  ⌃" : "翻开这段经历  ﹀");
-                });
-                panel.addView(expand, spacing(9));
-                panel.addView(detail);
-            }
-            content.addView(panel, spacing(11));
+            String activity = choice == null ? "" : choice.optString("activity");
+            boolean contact = "contact".equals(entry.optString("kind")) || "companionship".equals(entry.optString("source"));
+            int symbol = contact ? US : activity.equals("read") ? BOOK : activity.equals("travel") ? TRIP :
+                activity.equals("play") ? GAME : activity.equals("continue") ? INTEREST : activity.equals("think") ? IDEA : STORY;
+            String label = contact ? "陪伴" : activityLabel(activity);
+            LinearLayout row = column();
+            row.setPadding(dp(3), dp(12), dp(3), dp(10));
+            TextView activityTitle = title(symbol, label);
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(activityTitle, new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(text(lifeTime(entry.optString("occurred_at")), 12, false));
+            row.addView(line);
+            String raw = entry.optString("activity_note", "");
+            String note = readable(raw);
+            if (recent != null && !raw.isEmpty() && raw.equals(recent.optString("activity_note")))
+                note = raw.startsWith("阅读《") && raw.contains("》") ? raw.substring(0, raw.indexOf("》")+1) : sourceLabel(entry.optString("source"));
+            if (!note.isEmpty()) row.addView(summary(note, 2), spacing(6));
+            row.setOnClickListener(v -> showEpisode(entry));
+            content.addView(row, spacing(4));
         }
         JSONObject life = dashboard.optJSONObject("life");
         JSONObject cursor = life != null && life.has("next_display_cursor") ? life.optJSONObject("next_display_cursor") : timeline.optJSONObject("next_cursor");
@@ -575,16 +707,38 @@ public class LifeActivity extends Activity {
         }
     }
 
+    private void showDetail(String label, LinearLayout detail) {
+        ScrollView view = new ScrollView(this);
+        detail.setPadding(dp(22),dp(14),dp(22),dp(14));
+        view.addView(detail);
+        dialogBuilder().setTitle(label).setView(view).setPositiveButton("合上", null).show();
+    }
+
+    private void showEpisode(JSONObject entry) {
+        LinearLayout detail = column();
+        String note = readable(entry.optString("activity_note", ""));
+        detail.addView(text(note, 16, false));
+        addEpisodeDetails(detail, entry);
+        JSONArray related = entry.optJSONArray("related_episodes");
+        for (int j = 0; related != null && j < related.length(); j++) {
+            JSONObject record = related.optJSONObject(j); if (record == null) continue;
+            String extra = readable(record.optString("activity_note", ""));
+            if (!extra.isEmpty() && !extra.equals(note)) detail.addView(text(extra, 14, false), spacing(9));
+            addEpisodeDetails(detail, record);
+        }
+        showDetail(lifeTime(entry.optString("occurred_at")) + (entry.has("source") ? " · " + sourceLabel(entry.optString("source")) : ""), detail);
+    }
+
     private void addEpisodeDetails(LinearLayout detail, JSONObject entry) {
         JSONObject experience = entry.optJSONObject("experience");
         if (experience != null && !experience.optString("next_question", "").trim().isEmpty()) {
             detail.addView(text("留下的问题 · " + experience.optString("next_question"), 14, false), spacing(7));
         }
-        JSONArray actions = experience == null ? null : experience.optJSONArray("actions");
+        JSONArray actions = experience == null ? entry.optJSONArray("actions") : experience.optJSONArray("actions");
         if (actions != null) for (int j = 0; j < actions.length(); j++) {
             JSONObject action = actions.optJSONObject(j); if (action == null) continue;
-            String result = action.optString("result", "").trim();
-            if (!result.isEmpty() && !result.equals(entry.optString("activity_note"))) detail.addView(text(result, 14, false), spacing(8));
+            String result = readable(action.optString("result", ""));
+            if (!result.isEmpty() && !result.equals(readable(entry.optString("activity_note")))) detail.addView(text(result, 14, false), spacing(8));
             addLifeSource(detail, action.optString("source_url"));
         }
         JSONArray items = entry.optJSONArray("items");
@@ -598,7 +752,7 @@ public class LifeActivity extends Activity {
     private void loadOlderTimeline(JSONObject cursor) {
         if (busy) return;
         rememberPosition();
-        busy = true; refresh.setEnabled(false); notice.setText("正在读取更早经历…");
+        busy = true; refresh.setEnabled(false); showNotice("正在读取更早经历…");
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
@@ -627,7 +781,7 @@ public class LifeActivity extends Activity {
                         life.put("display_episodes", new JSONArray(unique.values()));
                         if (page.has("next_display_cursor")) life.put("next_display_cursor", page.opt("next_display_cursor"));
                     } catch (Exception ignored) { }
-                    busy = false; refresh.setEnabled(true); notice.setText("更早经历已载入"); render(); restorePosition();
+                    busy = false; refresh.setEnabled(true); showNotice("更早经历已载入"); render(); restorePosition();
                 });
             } catch (Exception error) { showError(error); }
         });
@@ -635,8 +789,8 @@ public class LifeActivity extends Activity {
 
     private void addLifeSource(LinearLayout parent, String source) {
         if (!source.startsWith("https://") && !source.startsWith("http://")) return;
-        Button link = button("查看实际来源");
-        link.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(source))); } catch (Exception ignored) { notice.setText("没有找到可打开来源的浏览器"); } });
+        Button link = link("查看来源  ›");
+        link.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(source))); } catch (Exception ignored) { showNotice("没有找到可打开来源的浏览器"); } });
         parent.addView(link, spacing(8));
     }
     private String lifeTime(String value) {
@@ -670,7 +824,7 @@ public class LifeActivity extends Activity {
                 Button link = button("查看来源");
                 link.setOnClickListener(v -> {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(source))); }
-                    catch (Exception ignored) { notice.setText("没有找到可打开来源的浏览器"); }
+                    catch (Exception ignored) { showNotice("没有找到可打开来源的浏览器"); }
                 });
                 card.addView(link, spacing(8));
             }
@@ -713,7 +867,7 @@ public class LifeActivity extends Activity {
         final JSONObject body = new JSONObject();
         try { body.put("run_id", run.optString("id")); body.put("rating", draft.optInt("rating")); body.put("comment", draft.optString("comment")); }
         catch (Exception ignored) { return; }
-        busy = true; refresh.setEnabled(false); button.setEnabled(false); stars.setEnabled(false); comment.setEnabled(false); notice.setText("正在保存评价…");
+        busy = true; refresh.setEnabled(false); button.setEnabled(false); stars.setEnabled(false); comment.setEnabled(false); showNotice("正在保存评价…");
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
@@ -721,7 +875,7 @@ public class LifeActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     try { run.put("user_rating", result.optInt("rating")); run.put("user_comment", result.optString("comment")); run.put("feedback_updated_at", result.optString("updated_at")); } catch (Exception ignored) { }
-                    busy = false; refresh.setEnabled(true); button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); notice.setText("评价已保存，之后也可以修改");
+                    busy = false; refresh.setEnabled(true); button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); showNotice("评价已保存，之后也可以修改");
                 });
             } catch (Exception error) { runOnUiThread(() -> { if (!destroyed && requestConnection.equals(connectionIdentity())) { button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); } }); showError(error); }
         });
@@ -774,7 +928,7 @@ public class LifeActivity extends Activity {
         String message = error.getMessage();
         if (error instanceof java.io.IOException || error instanceof org.json.JSONException) message = "暂时无法连接小口袋，请检查网络后刷新";
         final String visible = message == null ? "加载失败，请稍后刷新" : message;
-        runOnUiThread(() -> { if (!destroyed) { busy = false; refresh.setEnabled(true); notice.setText(visible); } });
+        runOnUiThread(() -> { if (!destroyed) { busy = false; refresh.setEnabled(true); showNotice(visible); } });
     }
 
     private SharedPreferences settings() { return getSharedPreferences("pocket_dashboard", MODE_PRIVATE); }
@@ -799,9 +953,9 @@ public class LifeActivity extends Activity {
     }
 
     private void configure() {
-        EditText input = new EditText(this); input.setSingleLine(true); input.setText(settings().getString("admin_url", "").isEmpty() ? pocketOrigin() : settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址");
+        EditText input = new EditText(this); input.setSingleLine(true); input.setTextColor(theme.text); input.setHintTextColor(theme.subtext); input.setText(settings().getString("admin_url", "").isEmpty() ? pocketOrigin() : settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址");
         LinearLayout wrapper = column(); wrapper.setPadding(dp(20), dp(8), dp(20), dp(8)); wrapper.addView(input);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用掌心窗已保存的连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
+        AlertDialog dialog = dialogBuilder().setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用掌心窗已保存的连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) throw new Exception(); }
@@ -813,9 +967,9 @@ public class LifeActivity extends Activity {
 
     private String status(JSONObject run) { String value = run.optString("status"); return "completed".equals(value) ? "已收尾" : "running".equals(value) ? "记录未收尾" : "已中止"; }
     private LinearLayout column() { LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL); return view; }
-    private LinearLayout card() { LinearLayout view = column(); view.setPadding(dp(16), dp(16), dp(16), dp(16)); view.setBackground(theme.card(20, 0.7f)); return view; }
-    private TextView text(String value, int size, boolean bold) { TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(bold ? theme.text : theme.subtext); view.setLineSpacing(dp(4), 1f); if (bold) view.setTypeface(Typeface.DEFAULT_BOLD); return view; }
-    private Button button(String label) { Button view = new Button(this); view.setText(label); view.setAllCaps(false); view.setTextSize(14); view.setMinHeight(dp(48)); view.setTextColor(theme.text); view.setBackground(theme.chip(false)); return view; }
+    private LinearLayout card() { LinearLayout view = column(); view.setPadding(dp(16), dp(16), dp(16), dp(16)); view.setBackground(theme.card(19, 0)); return view; }
+    private TextView text(String value, int size, boolean bold) { TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(bold ? theme.text : UITheme.blend(theme.text, theme.subtext, .34f)); view.setLineSpacing(dp(4), 1f); if (bold) view.setTypeface(Typeface.DEFAULT_BOLD); return view; }
+    private Button button(String label) { Button view = new Button(this); view.setStateListAnimator(null); view.setText(label); view.setAllCaps(false); view.setTextSize(14); view.setMinHeight(dp(48)); view.setTextColor(theme.text); view.setBackground(theme.chip(false)); return view; }
     private LinearLayout.LayoutParams spacing(int top) { LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(top); return params; }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }
