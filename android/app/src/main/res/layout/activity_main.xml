@@ -59,13 +59,9 @@
 
             <Button
                 android:id="@+id/tabSettings"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="@drawable/glow_badge_bg"
-                android:drawableTop="@drawable/ic_settings"
-                android:padding="7dp"
-                android:layout_marginLeft="8dp"
-                android:contentDescription="设置" />
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="返回" />
         </LinearLayout>
 
         <TextView
@@ -88,282 +84,14 @@
         android:paddingLeft="14dp"
         android:paddingRight="14dp">
 
-        <!-- 总览：只放最常看的生活状态 -->
+        <!-- 设置：主题、连接、权限、高级调试 -->
         <ScrollView
-            android:id="@+id/sectionLife"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="28dp">
-
-                <LinearLayout
-                    android:id="@+id/heroCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/hero_card_bg"
-                    android:layout_marginBottom="11dp"
-                    android:elevation="4dp">
-
-                    <TextView
-                        android:id="@+id/heroLabelText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="今日窗语"
-                        android:textSize="9sp"
-                        android:letterSpacing="0.1"
-                        android:textColor="#FFC36484"
-                        android:background="@drawable/glow_badge_bg" />
-
-                    <TextView
-                        android:id="@+id/overviewAdviceText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="加载中…"
-                        android:textSize="15sp"
-                        android:textStyle="bold"
-                        android:textColor="#FF553742"
-                        android:layout_marginTop="11dp"
-                        android:lineSpacingExtra="3dp" />
-
-                    <TextView
-                        android:id="@+id/overviewSecondaryText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="今天的状态正在整理。"
-                        android:textSize="11sp"
-                        android:textColor="#FF755663"
-                        android:layout_marginTop="7dp"
-                        android:lineSpacingExtra="3dp" />
-
-                    <TextView
-                        android:id="@+id/overviewMetaText"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="天气与日历摘要加载中…"
-                        android:textSize="9sp"
-                        android:textColor="#FF9A7583"
-                        android:layout_marginTop="7dp"
-                        android:lineSpacingExtra="2dp" />
-
-                    <Button
-                        android:id="@+id/refreshLifeButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="30dp"
-                        android:text="刷新窗外  ↻"
-                        android:textSize="10sp"
-                        android:background="@drawable/glow_badge_bg"
-                        android:layout_marginTop="10dp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="86dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:layout_marginRight="5dp">
-
-                        <TextView android:id="@+id/overviewBatteryLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="  电量" android:drawableStart="@drawable/ic_battery" android:drawablePadding="4dp" android:gravity="center_vertical" android:textSize="9sp" android:textColor="#FFAA8794" />
-                        <TextView android:id="@+id/overviewBatteryText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="-" android:textStyle="bold" android:textSize="20sp" android:textColor="#FF2D3E39" android:layout_marginTop="5dp" />
-                        <TextView android:id="@+id/overviewBatteryDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="读取中" android:textSize="9sp" android:textColor="#FF916E7B" android:layout_marginTop="1dp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="86dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:layout_marginLeft="5dp">
-
-                        <TextView android:id="@+id/overviewAppLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="  当前" android:drawableStart="@drawable/ic_eye" android:drawablePadding="4dp" android:gravity="center_vertical" android:textSize="9sp" android:textColor="#FFAA8794" />
-                        <TextView android:id="@+id/overviewAppText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="-" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" android:layout_marginTop="5dp" android:maxLines="1" android:ellipsize="end" />
-                        <TextView android:id="@+id/overviewAppDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="读取中" android:textSize="9sp" android:textColor="#FF916E7B" android:layout_marginTop="1dp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="8dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="86dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:layout_marginRight="5dp">
-
-                        <TextView android:id="@+id/overviewScreenLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="  屏幕" android:drawableStart="@drawable/ic_clock" android:drawablePadding="4dp" android:gravity="center_vertical" android:textSize="9sp" android:textColor="#FFAA8794" />
-                        <TextView android:id="@+id/overviewScreenText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="-" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" android:layout_marginTop="5dp" />
-                        <TextView android:id="@+id/overviewScreenDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="读取中" android:textSize="9sp" android:textColor="#FF916E7B" android:layout_marginTop="1dp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="86dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:layout_marginLeft="5dp">
-
-                        <TextView android:id="@+id/overviewWeatherLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="  天气" android:drawableStart="@drawable/ic_cloud" android:drawablePadding="4dp" android:gravity="center_vertical" android:textSize="9sp" android:textColor="#FFAA8794" />
-                        <TextView android:id="@+id/overviewWeatherText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="-" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" android:layout_marginTop="5dp" android:maxLines="1" android:ellipsize="end" />
-                        <TextView android:id="@+id/overviewWeatherDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="读取中" android:textSize="9sp" android:textColor="#FF916E7B" android:layout_marginTop="1dp" android:maxLines="1" android:ellipsize="end" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/card_bg"
-                    android:layout_marginBottom="9dp">
-
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="轻轻打开一扇窗" android:textStyle="bold" android:textSize="14sp" android:textColor="#FF553742" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="常用的陪伴和守护，都放在触手可及的地方。" android:textSize="10sp" android:textColor="#FF9A7583" android:layout_marginTop="4dp" />
-
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
-                        <LinearLayout android:id="@+id/quickSeeButton" android:layout_width="0dp" android:layout_height="62dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="11dp" android:paddingRight="9dp" android:background="@drawable/quick_pink_bg" android:clickable="true" android:focusable="true">
-                            <ImageView android:id="@+id/quickSeeIcon" android:layout_width="23dp" android:layout_height="23dp" android:src="@drawable/ic_heart_wave" android:contentDescription="陪伴" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginLeft="8dp">
-                                <TextView android:id="@+id/quickSeeTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="陪伴" android:textStyle="bold" android:textSize="12sp" android:textColor="#FF553742" />
-                                <TextView android:id="@+id/quickSeeDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="听见彼此" android:textSize="9sp" android:textColor="#FF9A7583" android:layout_marginTop="2dp" />
-                            </LinearLayout>
-                            <TextView android:id="@+id/quickSeeArrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="17sp" android:textColor="#FFD37091" />
-                        </LinearLayout>
-                        <LinearLayout android:id="@+id/quickGuardButton" android:layout_width="0dp" android:layout_height="62dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingLeft="11dp" android:paddingRight="9dp" android:background="@drawable/quick_pink_bg" android:layout_marginLeft="8dp" android:clickable="true" android:focusable="true">
-                            <ImageView android:id="@+id/quickGuardIcon" android:layout_width="23dp" android:layout_height="23dp" android:src="@drawable/ic_shield" android:contentDescription="守护" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginLeft="8dp">
-                                <TextView android:id="@+id/quickGuardTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="守护" android:textStyle="bold" android:textSize="12sp" android:textColor="#FF553742" />
-                                <TextView android:id="@+id/quickGuardDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="记住重要" android:textSize="9sp" android:textColor="#FF9A7583" android:layout_marginTop="2dp" />
-                            </LinearLayout>
-                            <TextView android:id="@+id/quickGuardArrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textSize="17sp" android:textColor="#FFD37091" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/card_bg"
-                    android:layout_marginBottom="8dp">
-
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="生活细节" android:textStyle="bold" android:textSize="15sp" android:textColor="#FF2D3E39" />
-                    <TextView android:id="@+id/lifeSummaryText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="加载中…" android:textSize="11sp" android:textColor="#FF596D66" android:paddingTop="8dp" android:lineSpacingExtra="3dp" />
-                    <Button android:id="@+id/drawerLifeDetailsButton" android:layout_width="wrap_content" android:layout_height="30dp" android:text="展开详情  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <TextView android:id="@+id/lifeStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="加载中…" android:textSize="11sp" android:textColor="#FF596D66" android:paddingTop="9dp" android:lineSpacingExtra="3dp" android:visibility="gone" />
-                </LinearLayout>
-            </LinearLayout>
-        </ScrollView>
-
-        <!-- 通用感知与控制入口 -->
-        <ScrollView
-            android:id="@+id/sectionSee"
+            android:id="@+id/sectionSettings"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="28dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/card_bg"
-                    android:layout_marginBottom="8dp">
-
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="看见" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="把当前屏幕递给你配置的陪伴对象看一眼。" android:textSize="11sp" android:textColor="#FF7E928C" android:layout_marginTop="6dp" android:lineSpacingExtra="4dp" />
-
-                    <Button
-                        android:id="@+id/testButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="30dp"
-                        android:text="截图并上传"
-                        android:textSize="11sp"
-                        android:background="@drawable/pill_primary"
-                        android:textColor="#FFFFFFFF"
-                        android:layout_marginTop="8dp" />
-                </LinearLayout>
-
-
-
-                <Button
-                    android:id="@+id/drawerGuidianButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="30dp"
-                    android:text="归电  ›"
-                    android:textSize="11sp"
-                    android:background="@drawable/pill_soft"
-                    android:layout_marginBottom="8dp" />
-
-                <LinearLayout
-                    android:id="@+id/drawerGuidian"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:background="@drawable/card_bg"
-                    android:layout_marginBottom="8dp"
-                    android:visibility="gone">
-
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="归电" android:textStyle="bold" android:textSize="17sp" android:textColor="#FF2D3E39" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="很久没回来时，陪伴对象会全屏来敲门。" android:textSize="11sp" android:textColor="#FF7E928C" android:layout_marginTop="6dp" android:lineSpacingExtra="4dp" />
-                    <TextView android:id="@+id/guidianSummaryText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="归电加载中…" android:textStyle="bold" android:textSize="14sp" android:textColor="#FF2D3E39" android:layout_marginTop="10dp" android:lineSpacingExtra="3dp" />
-                    <TextView android:id="@+id/guidianDetailText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="只检测你设置的目标 APP，不读取聊天内容。" android:textSize="11sp" android:textColor="#FF596D66" android:layout_marginTop="9dp" android:lineSpacingExtra="4dp" />
-                    <Button android:id="@+id/testGuidianButton" android:layout_width="match_parent" android:layout_height="38dp" android:text="测试归电全屏" android:textSize="12sp" android:textColor="#FFFFFFFF" android:background="@drawable/pill_primary" android:layout_marginTop="9dp" />
-                </LinearLayout>
-            </LinearLayout>
-        </ScrollView>
-
-        <!-- 守护：门禁、天气、提醒、周期、回家模式 -->
-        <ScrollView
-            android:id="@+id/sectionGate"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="28dp">
-
-
-                <Button android:id="@+id/drawerCalendarButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="守护日历  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginBottom="8dp" />
-                <LinearLayout android:id="@+id/drawerCalendar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:layout_marginBottom="8dp" android:visibility="gone">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="添加一个日子" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" />
-                    <TextView android:id="@+id/calendarSummaryText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="把重要日子轻轻放进窗边。" android:textSize="11sp" android:textColor="#FF6E6282" android:layout_marginTop="8dp" android:lineSpacingExtra="4dp" />
-                    <TextView android:id="@+id/calendarDetailText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="阳历、农历、重复和提前三天提醒都可以保留。" android:textSize="10sp" android:textColor="#FF8B7D99" android:layout_marginTop="5dp" android:lineSpacingExtra="3dp" />
-                    <EditText android:id="@+id/calendarTitleInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="标题，例如 生日 / 纪念日 / 项目节点" android:textSize="11sp" android:singleLine="true" android:layout_marginTop="10dp" />
-                    <EditText android:id="@+id/calendarDateInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="阳历：2026-08-23 或 08-23；农历：07-07" android:textSize="11sp" android:singleLine="true" />
-                    <EditText android:id="@+id/calendarGroupInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="分组：我们的日子 / 用户 / 陪伴对象 / 节日 / 学习 / 项目 / 生活" android:textSize="11sp" android:singleLine="true" />
-                    <EditText android:id="@+id/calendarNoteInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="备注，例如 七夕小纸条 / 戒指到货 / 考试" android:textSize="11sp" android:singleLine="true" />
-                    <CheckBox android:id="@+id/calendarLunarEnabled" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="农历日期" android:textSize="11sp" />
-                    <CheckBox android:id="@+id/calendarRepeatEnabled" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="每年重复" android:checked="true" android:textSize="11sp" />
-                    <CheckBox android:id="@+id/calendarBannerEnabled" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="提前三天横幅提醒" android:checked="true" android:textSize="11sp" />
-                    <Button android:id="@+id/saveCalendarEventButton" android:layout_width="match_parent" android:layout_height="38dp" android:text="保存到窗边" android:textSize="12sp" android:textColor="#FFFFFFFF" android:background="@drawable/pill_primary" android:layout_marginTop="8dp" />
-                </LinearLayout>
-
-                <Button android:id="@+id/drawerAppGateButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="应用门禁  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginBottom="8dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="28dp">
 
                 <LinearLayout android:id="@+id/drawerAppGate" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:layout_marginBottom="8dp" android:visibility="gone">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="应用门禁" android:textStyle="bold" android:textSize="15sp" android:textColor="#FF2D3E39" />
@@ -424,18 +152,6 @@
                     <EditText android:id="@+id/homeCooldownInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="冷却分钟，默认 5" android:textSize="11sp" android:inputType="number" android:singleLine="true" />
                     <EditText android:id="@+id/homeTargetInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="返回目标，可填目标 APP 名称或包名" android:textSize="11sp" android:singleLine="true" />
                 </LinearLayout>
-            </LinearLayout>
-        </ScrollView>
-
-        <!-- 设置：主题、连接、权限、高级调试 -->
-        <ScrollView
-            android:id="@+id/sectionSettings"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone">
-
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="28dp">
-
                 <Button android:id="@+id/drawerThemeButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="主题  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginBottom="8dp" />
                 <LinearLayout android:id="@+id/drawerTheme" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:visibility="gone" android:layout_marginBottom="8dp">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="主题" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" />
@@ -524,18 +240,6 @@
                     <Button android:id="@+id/testPackageButton" android:layout_width="wrap_content" android:layout_height="30dp" android:text="测试打开" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
                 </LinearLayout>
 
-                <Button android:id="@+id/drawerControlTestButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="本机测试工具  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginBottom="8dp" />
-                <LinearLayout android:id="@+id/drawerControlTest" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:visibility="gone" android:layout_marginBottom="8dp">
-                    <Button android:id="@+id/openTargetAppButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="打开目标 APP" android:textSize="11sp" android:background="@drawable/pill_soft" />
-                    <Button android:id="@+id/openXhsButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="打开小红书" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <Button android:id="@+id/recentsButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="最近任务" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <Button android:id="@+id/homeButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="回桌面" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <Button android:id="@+id/backButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="返回" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <Button android:id="@+id/sequenceTestButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="连招测试" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <Button android:id="@+id/notifyTestButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="测试悬浮通知" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                    <Button android:id="@+id/alarmTestButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="测试一分钟后闹钟" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginTop="6dp" />
-                </LinearLayout>
-
                 <Button android:id="@+id/drawerDebugButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="高级调试日志  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginBottom="8dp" />
                 <LinearLayout android:id="@+id/drawerDebug" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:visibility="gone" android:layout_marginBottom="8dp">
                     <EditText android:id="@+id/cityInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="兼容旧字段：城市，例如 石家庄" android:textSize="11sp" android:singleLine="true" />
@@ -557,25 +261,5 @@
             </LinearLayout>
         </ScrollView>
 
-        <ScrollView android:id="@+id/sectionControl" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
-        <ScrollView android:id="@+id/sectionDebug" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" />
     </FrameLayout>
-
-    <LinearLayout
-        android:id="@+id/bottomNav"
-        android:layout_width="match_parent"
-        android:layout_height="68dp"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:paddingLeft="9dp"
-        android:paddingRight="9dp"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
-        android:layout_marginLeft="34dp"
-        android:layout_marginRight="34dp"
-        android:layout_marginBottom="6dp"
-        android:elevation="1dp"
-        android:background="@drawable/bottom_bar_bg">
-
-    </LinearLayout>
 </LinearLayout>

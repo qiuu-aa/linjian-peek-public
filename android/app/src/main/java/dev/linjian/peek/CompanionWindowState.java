@@ -61,11 +61,13 @@ public final class CompanionWindowState {
     public static void sync(Context ctx, int limit, Callback callback) {
         new Thread(() -> {
             try {
+                String origin = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
                 JSONObject state = request(ctx, "GET", "/api/companion/state?limit=" + Math.max(1, Math.min(50, limit)), null);
                 try {
                     JSONObject events = request(ctx, "GET", "/api/activity/events?limit=500", null);
                     ActivityEventStore.mergeRemote(ctx, events.optJSONArray("events"));
                 } catch (Exception ignored) { }
+                if (!origin.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) throw new java.io.IOException();
                 AppPrefs.get(ctx).edit().putString(KEY_CACHE, state.toString()).apply();
                 callback.done(state, "");
             } catch (Exception e) {
@@ -78,32 +80,36 @@ public final class CompanionWindowState {
         String cleaned = content == null ? "" : content.trim();
         if (cleaned.isEmpty()) { callback.done(cached(ctx), "窗语不能为空"); return; }
         String editor = author == null ? "用户" : author;
-        JSONObject local = cached(ctx);
-        try {
-            JSONObject previous = local.optJSONObject("whisper");
-            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
-            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
-            local.put("whisper", new JSONObject()
-                    .put("content", cleaned)
-                    .put("author", editor)
-                    .put("updated_at", iso.format(new Date()))
-                    .put("version", (previous == null ? 0 : previous.optInt("version", 0)) + 1));
-            AppPrefs.get(ctx).edit().putString(KEY_CACHE, local.toString()).apply();
-            recordJourney(ctx, "修改共同窗语", "你在窗边留下了一句话");
-        } catch (Exception ignored) { }
-        String base = AppPrefs.server(ctx);
-        final JSONObject localState = local;
-        if (base == null || base.trim().isEmpty()) { callback.done(localState, ""); return; }
+        String origin = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
+        if (ctx.getPackageName().endsWith(".lifetest.review") || origin.isEmpty() || token.isEmpty()) {
+            JSONObject local = cached(ctx);
+            try {
+                JSONObject previous = local.optJSONObject("whisper");
+                SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+                iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+                local.put("whisper", new JSONObject()
+                        .put("content", cleaned)
+                        .put("author", editor)
+                        .put("updated_at", iso.format(new Date()))
+                        .put("version", (previous == null ? 0 : previous.optInt("version", 0)) + 1));
+                AppPrefs.get(ctx).edit().putString(KEY_CACHE, local.toString()).apply();
+                recordJourney(ctx, "修改共同窗语", "你在窗边留下了一句话");
+                callback.done(local, "");
+            } catch (Exception e) { callback.done(cached(ctx), "保存失败"); }
+            return;
+        }
         new Thread(() -> {
             try {
                 JSONObject body = new JSONObject().put("content", cleaned).put("author", editor);
                 JSONObject response = request(ctx, "POST", "/api/companion/whisper", body);
                 JSONObject state = cached(ctx);
-                state.put("whisper", response.optJSONObject("whisper"));
+                state.put("whisper", response.getJSONObject("whisper"));
+                if (!origin.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) throw new java.io.IOException();
                 AppPrefs.get(ctx).edit().putString(KEY_CACHE, state.toString()).apply();
+                recordJourney(ctx, "修改共同窗语", "你在窗边留下了一句话");
                 callback.done(state, "");
             } catch (Exception e) {
-                callback.done(localState, ScreenshotService.shortMsg(e));
+                callback.done(cached(ctx), ScreenshotService.shortMsg(e));
             }
         }, "companion-window-write").start();
     }

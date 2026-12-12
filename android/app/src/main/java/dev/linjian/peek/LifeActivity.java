@@ -77,18 +77,24 @@ public class LifeActivity extends Activity {
         connection = connectionIdentity();
         NowState.start(this);
         buildRoot();
-        if (pocketOrigin().isEmpty()) { showNotice("先在连接设置里填写你的小口袋地址"); configure(); } else load();
+        if (!pocketOrigin().isEmpty()) load(); else showNotice("可在设置中连接小口袋");
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (connection != null && !connection.equals(connectionIdentity())) {
+        if (review == null && connection != null && !connection.equals(connectionIdentity())) {
             connection = connectionIdentity(); dashboard = new JSONObject(); drafts = new JSONObject(); selected = "";
             scrollPositions.clear(); busy = false; render(); if (!pocketOrigin().isEmpty()) load();
         }
         if (theme != null && !themeName.equals(AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""))) {
             rememberPosition(); theme = UITheme.current(this); themeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""); navigation.clear(); buildRoot(); restorePosition();
         }
+        if (page.equals("together")) { refreshTogether(); syncWhisper(); }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 1 && result == RESULT_OK && review == null) configure();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -197,6 +203,7 @@ public class LifeActivity extends Activity {
     private void changePage(String name) {
         if (name.equals(page) && selected.isEmpty()) return;
         rememberPosition(); page = name; selected = ""; render(); restorePosition();
+        if (page.equals("together")) syncWhisper();
     }
 
     private String versionName() {
@@ -218,19 +225,15 @@ public class LifeActivity extends Activity {
         heading = text("", 27, true);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         refresh = link("刷新");
-        refresh.setOnClickListener(v -> { rememberPosition(); load(); });
+        refresh.setOnClickListener(v -> { if (page.equals("together")) { refreshTogether(); syncWhisper(); } else { rememberPosition(); load(); } });
         if (review == null) header.addView(refresh);
         Button settings = link("");
         settings.setContentDescription("设置");
         settings.setGravity(Gravity.CENTER);
         settings.setCompoundDrawablesRelative(icon(R.drawable.ic_settings),null,null,null);
         settings.setPadding(dp(11),0,dp(11),0);
-        settings.setOnClickListener(v -> {
-            if (review == null) { if (!busy) configure(); return; }
-            dialogBuilder().setTitle("关于掌心窗 · 生活验收")
-                .setMessage("离线只读版本 · " + versionName() + "\n生活与心事摘自小口袋的纪事和读书笔记。南京旅程来自独立游客实验。")
-                .setNeutralButton("主题与设置", (dialog, which) -> openPalm("settings")).setPositiveButton("合上", null).show();
-        });
+        settings.setOnClickListener(v -> startActivityForResult(new Intent(this, MainActivity.class)
+                .putExtra("life_destination", "settings").putExtra("version", versionName()), 1));
         header.addView(settings, new LinearLayout.LayoutParams(dp(48), -2));
         root.addView(header);
         notice = text("", 13, false);
@@ -453,25 +456,152 @@ public class LifeActivity extends Activity {
         return false;
     }
 
+    private boolean whisperBusy;
+    private String whisperStatus = "";
+
+    private void refreshTogether() {
+        if (destroyed || !page.equals("together")) return;
+        rememberPosition();
+        render();
+        restorePosition();
+    }
+
     private void renderTogether() {
-        section("交流与陪伴");
-        openPalmButton(US, "陪伴、窗语与日记", "see");
-        section("纪念与守护");
-        openPalmButton(R.drawable.ic_shield, "纪念日与守护", "gate");
-        section("日常与设置");
-        openPalmButton(R.drawable.ic_home, "今天的日常", "life");
-        openPalmButton(R.drawable.ic_settings, "陪伴与连接设置", "settings");
+        section("我们的日子");
+        LinearLayout days = paper(US);
+        long start = AppPrefs.get(this).getLong(AppPrefs.KEY_COMPANION_FIRST_DAY, 0);
+
+        if (start > 0) {
+            java.util.TimeZone zone = java.util.TimeZone.getDefault();
+            long now = System.currentTimeMillis();
+            long count = (now + zone.getOffset(now)) / 86400000L - (start + zone.getOffset(start)) / 86400000L + 1;
+            String since = "相伴第 " + Math.max(1, count) + " 天";
+            days.addView(title(US, since));
+            days.addView(text(new java.text.SimpleDateFormat("yyyy 年 M 月 d 日起", java.util.Locale.CHINA)
+                    .format(new java.util.Date(start)) + "  ·  调整日期  ›", 13, false), spacing(6));
+        } else days.addView(title(US, "选一个相伴的起点  ›"));
+        days.setOnClickListener(v -> chooseFirstDay(start));
+        content.addView(days, spacing(10));
+
+        JSONArray events = CalendarState.events(this);
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (event == null || !"our_days".equals(event.optString("group"))) continue;
+            String date = "lunar".equals(event.optString("date_type"))
+                    ? "农历" + (event.optBoolean("lunar_is_leap") ? "闰" : "") + event.optInt("lunar_month") + "月" + event.optInt("lunar_day") + "日"
+                    : event.optString("solar_date", "");
+            content.addView(text(event.optString("title") + "  ·  " + date, 15, false), spacing(12));
+        }
+        Button calendar = link("管理纪念日  ›");
+        calendar.setOnClickListener(v -> openPage("calendar"));
+        content.addView(calendar, spacing(4));
+
+        section("共同回忆");
+        JSONArray notes = DiaryState.annotations(this);
+        JSONArray entries = DiaryState.entries(this);
+        java.util.Map<String, JSONObject> pages = new java.util.HashMap<>();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject entry = entries.optJSONObject(i);
+            if (entry != null) pages.put(entry.optString("id"), entry);
+        }
+        int before = content.getChildCount();
+        for (int i = notes.length()-1; i >= 0; i--) {
+            JSONObject note = notes.optJSONObject(i);
+            if (note == null || !"user".equals(note.optString("created_by")) || !note.optBoolean("seen_by_companion")) continue;
+            JSONObject entry = pages.get(note.optString("entry_id"));
+            if (entry == null || !entry.optString("book_id").equals(note.optString("book_id"))) continue;
+            LinearLayout memory = paper(IDEA);
+            memory.addView(title(IDEA, entry.optString("title")));
+            memory.addView(summary(note.optString("annotation_text"), 2), spacing(6));
+            memory.addView(text(entry.optString("date") + "  ·  一起读过的纸条", 12, false), spacing(6));
+            memory.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)
+                    .putExtra("life_destination", "diary").putExtra("entry", entry.optString("id"))));
+            content.addView(memory, spacing(10));
+        }
+        if (content.getChildCount() == before) content.addView(text("还没有一起读过的纸条。", 14, false), spacing(8));
+
+        LinearLayout diary = paper(BOOK);
+        diary.addView(title(BOOK, "日记本  ›"));
+        int books = DiaryState.books(this).length();
+        diary.addView(text(books == 0 ? "翻开本子，或导入已有日记" : books + " 本  ·  " + entries.length() + " 篇", 14, false), spacing(6));
+        diary.setOnClickListener(v -> openPage("diary"));
+        content.addView(diary, spacing(22));
+
+        JSONObject note = CompanionWindowState.whisper(this);
+        String at = note.optString("updated_at", "");
+        LinearLayout whisper = card();
+        pressFeedback(whisper, 19);
+        whisper.addView(title(US, "窗边留言  ›"));
+        if (!at.isEmpty()) {
+            whisper.addView(summary(note.optString("content"), 3), spacing(6));
+            whisper.addView(text(note.optString("author") + "  ·  " + lifeTime(at.replaceFirst("(\\d\\d:\\d\\d:\\d\\d)Z$", "$1.000Z")), 12, false), spacing(6));
+        } else whisper.addView(text("留一句话", 14, false), spacing(5));
+        String status = connected() ? whisperStatus : "仅保存在这台设备";
+        if (!status.isEmpty()) whisper.addView(text(status, 12, false), spacing(4));
+        whisper.setOnClickListener(v -> editWhisper(at.isEmpty() ? "" : note.optString("content")));
+        content.addView(whisper, spacing(12));
     }
 
-    private void openPalm(String tab) {
-        startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", tab));
+    private void openPage(String page) {
+        startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", page));
     }
 
-    private void openPalmButton(int symbol, String label, String tab) {
-        LinearLayout row = paper(symbol);
-        row.addView(title(symbol, label + "   ›"));
-        row.setOnClickListener(v -> openPalm(tab));
-        content.addView(row, spacing(10));
+    private void chooseFirstDay(long start) {
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        if (start > 0) day.setTimeInMillis(start);
+        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(this, (view, y, m, d) -> {
+            day.clear();
+            day.set(y, m, d);
+            AppPrefs.get(this).edit().putLong(AppPrefs.KEY_COMPANION_FIRST_DAY, day.getTimeInMillis()).apply();
+            refreshTogether();
+        }, day.get(java.util.Calendar.YEAR), day.get(java.util.Calendar.MONTH), day.get(java.util.Calendar.DAY_OF_MONTH));
+        picker.getDatePicker().setMaxDate(System.currentTimeMillis());
+        picker.show();
+    }
+
+    private boolean connected() {
+        return review == null && !AppPrefs.server(this).isEmpty() && !AppPrefs.token(this).isEmpty();
+    }
+
+    private void syncWhisper() {
+        if (!connected() || whisperBusy) return;
+        whisperBusy = true;
+        CompanionWindowState.sync(this, 1, (state, error) -> runOnUiThread(() -> {
+            whisperBusy = false;
+            whisperStatus = error.isEmpty() ? "" : "暂时无法同步，点刷新重试";
+            refreshTogether();
+        }));
+    }
+
+    private void editWhisper(String content) {
+        EditText input = new EditText(this);
+        input.setTextColor(theme.text);
+        input.setText(content);
+        input.setSelection(input.length());
+        input.setMinLines(2);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});
+        AlertDialog dialog = dialogBuilder().setTitle("窗边留言").setView(input)
+                .setNegativeButton("取消", null).setPositiveButton(connected() ? "保存" : "保存到本机", null).show();
+        Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        save.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) { input.setError("先写一点想留下的话"); return; }
+            if (!content.equals(CompanionWindowState.whisper(this).optString("content", "")) &&
+                    !CompanionWindowState.whisper(this).optString("updated_at", "").isEmpty()) {
+                input.setError("留言已更新，请重新打开再编辑"); return;
+            }
+            if (whisperBusy) { input.setError("正在刷新，请稍后再保存"); return; }
+            whisperBusy = true;
+            save.setEnabled(false);
+            CompanionWindowState.updateWhisper(this, value, "用户", (state, error) -> runOnUiThread(() -> {
+                whisperBusy = false;
+                if (destroyed) return;
+                save.setEnabled(true);
+                if (error.isEmpty()) { whisperStatus = ""; dialog.dismiss(); }
+                else input.setError("保存失败，请检查连接后重试");
+                refreshTogether();
+            }));
+        });
     }
 
     private void loadThreadHistory(JSONObject thread) { loadThreadHistory(thread, 0); }
@@ -1003,7 +1133,11 @@ public class LifeActivity extends Activity {
             String value = input.getText().toString().trim();
             try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) throw new Exception(); }
             catch (Exception error) { input.setError("请输入有效的 HTTPS 小口袋地址"); return; }
-            settings().edit().putString("admin_url", value).apply(); dialog.dismiss(); selected = ""; dashboard = new JSONObject(); drafts = new JSONObject(); scrollPositions.clear(); content.removeAllViews(); load();
+            settings().edit().putString("admin_url", value).apply();
+            dialog.dismiss();
+            connection = connectionIdentity();
+            selected = ""; dashboard = new JSONObject(); drafts = new JSONObject();
+            scrollPositions.clear(); busy = false; render(); load();
         }));
         dialog.show();
     }
