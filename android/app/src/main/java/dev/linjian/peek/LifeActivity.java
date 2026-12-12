@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import java.util.HashSet;
 import java.util.Set;
 import android.content.res.ColorStateList;
@@ -119,11 +120,15 @@ public class LifeActivity extends Activity {
         if (icon == TRIP || icon == R.drawable.ic_shield) return 0xffdb9b39;
         if (icon == INTEREST || icon == R.drawable.ic_home) return 0xff659e72;
         if (icon == GAME || icon == IDEA) return 0xffa17bc5;
-        return icon == US ? 0xffcf7292 : theme.primary;
+        if (icon == STORY) return 0xffde819e;
+        return icon == US ? 0xffbd6486 : theme.primary;
     }
 
     private Drawable icon(int id) {
-        int hue = tint(id);
+        return icon(id, tint(id));
+    }
+
+    private Drawable icon(int id, int hue) {
         GradientDrawable wash = theme.card(9, 0);
         wash.setColor(UITheme.blend(theme.card, hue, theme.dark ? .40f : .30f));
         Drawable line = getDrawable(id).mutate();
@@ -142,12 +147,34 @@ public class LifeActivity extends Activity {
         return v;
     }
 
+    // Immediate native state feedback, including when animator duration is zero.
+    private void pressFeedback(View view, int radius) {
+        GradientDrawable overlay = theme.card(radius, 0);
+        overlay.setColor(theme.text);
+        overlay.setAlpha(theme.dark ? 30 : 20);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_pressed}, overlay);
+        view.setForeground(states);
+    }
+
     private LinearLayout paper(int id) {
         LinearLayout v = card();
         GradientDrawable bg = theme.card(19, 0);
         bg.setColor(UITheme.blend(theme.card, tint(id), theme.dark ? .19f : .18f));
         v.setBackground(bg);
+        pressFeedback(v, 19);
         return v;
+    }
+
+    private void corner(LinearLayout panel, int motif, int hue, int width, int height, int edge) {
+        Drawable mark = getDrawable(motif).mutate();
+        mark.setTint(tint(hue));
+        mark.setAlpha(theme.dark ? 88 : 64);
+        LayerDrawable paper = new LayerDrawable(new Drawable[]{panel.getBackground(), mark});
+        paper.setLayerSize(1, dp(width), dp(height));
+        paper.setLayerGravity(1, Gravity.END | edge);
+        paper.setLayerInsetRelative(1, 0, dp(8), dp(13), dp(10));
+        panel.setBackground(paper);
     }
 
     private void section(String name) {
@@ -162,12 +189,13 @@ public class LifeActivity extends Activity {
 
     private Button link(String label) {
         Button v = button(label);
-        v.setBackground(theme.navItem(false)); v.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        v.setBackground(null); pressFeedback(v, 12); v.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         v.setPadding(dp(4),0,dp(4),0);
         return v;
     }
 
     private void changePage(String name) {
+        if (name.equals(page) && selected.isEmpty()) return;
         rememberPosition(); page = name; selected = ""; render(); restorePosition();
     }
 
@@ -224,7 +252,8 @@ public class LifeActivity extends Activity {
             tab.setPadding(0,dp(5),0,dp(5));
             tab.setTextSize(13);
             int symbol = item[0].equals("life") ? STORY : item[0].equals("thoughts") ? INTEREST : item[0].equals("places") ? TRIP : US;
-            tab.setCompoundDrawablesRelative(null,icon(symbol),null,null);
+            tab.setTag(symbol);
+            pressFeedback(tab, 14);
             tab.setMinHeight(dp(52));
             tab.setOnClickListener(v -> changePage(item[0]));
             navigation.put(item[0], tab);
@@ -272,9 +301,14 @@ public class LifeActivity extends Activity {
         }
         for (java.util.Map.Entry<String, Button> item : navigation.entrySet()) {
             boolean active = page.equals(item.getKey());
-            item.getValue().setBackground(theme.navItem(active));
-            item.getValue().setSelected(active);
-            item.getValue().setTextColor(active ? theme.text : UITheme.blend(theme.text, theme.subtext, .55f));
+            Button tab = item.getValue();
+            int symbol = (int) tab.getTag();
+            int hue = active ? tint(symbol) : theme.subtext;
+            tab.setBackground(active ? theme.navItem(hue) : null);
+            tab.setSelected(active);
+            tab.setCompoundDrawablesRelative(null, icon(symbol, hue), null, null);
+            tab.setTextColor(UITheme.blend(theme.text, hue, active ? .23f : .48f));
+            tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
         if (page.equals("thoughts")) { heading.setText("心事"); renderThoughts(); return; }
         if (page.equals("places")) { heading.setText("去处"); renderDestinations(); return; }
@@ -310,12 +344,17 @@ public class LifeActivity extends Activity {
 
     private void renderRecent() {
         LinearLayout recent = paper(INTEREST);
-        recent.addView(text("最近", 20, true));
         JSONObject last = recentEntry();
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = title(STORY, "最近");
+        label.setTextSize(20);
+        header.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        if (last != null) header.addView(text(lifeTime(last.optString("occurred_at")), 12, false));
+        recent.addView(header);
         String note = last == null ? "" : readable(last.optString("activity_note", ""));
         recent.addView(summary(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 3), spacing(9));
         if (last != null) {
-            recent.addView(text(lifeTime(last.optString("occurred_at")), 12, false), spacing(8));
             recent.setOnClickListener(v -> showEpisode(last));
         }
         content.addView(recent, spacing(8));
@@ -363,6 +402,7 @@ public class LifeActivity extends Activity {
                 int category = kind.equals("interest") ? INTEREST : kind.equals("intention") ? TRIP : IDEA;
                 if (category != group) continue;
                 LinearLayout panel = paper(group);
+                if (group == IDEA) corner(panel, R.drawable.note_marks, IDEA, 44, 18, Gravity.TOP);
                 panel.addView(title(group == TRIP ? STORY : group, thread.optString("title")));
                 String preview = readable(thread.optString("body"));
                 if (group == INTEREST) {
@@ -559,6 +599,7 @@ public class LifeActivity extends Activity {
         for (int i = 0; trips != null && i < trips.length(); i++) {
             JSONObject trip = trips.optJSONObject(i); if (trip == null) continue;
             LinearLayout panel = paper(TRIP);
+            corner(panel, R.drawable.travel_route, TRIP, 78, 26, Gravity.BOTTOM);
             String[] note = readable(trip.optString("activity_note")).split("\n", 3);
             panel.addView(title(TRIP, note.length > 1 ? note[0] : "旅途中"));
             panel.addView(summary(note.length > 1 ? note[1] : note[0], 3), spacing(9));
@@ -590,6 +631,7 @@ public class LifeActivity extends Activity {
         for (int i = 0; i < books.length(); i++) {
             JSONObject b = books.optJSONObject(i); if (b == null) continue;
             LinearLayout bookInfo = paper(BOOK);
+            corner(bookInfo, BOOK, BOOK, 40, 40, Gravity.CENTER_VERTICAL);
             bookInfo.addView(title(BOOK, b.optString("title")));
             String author = b.optString("author", "").trim();
             if (!author.isEmpty()) bookInfo.addView(text(author, 13, false), spacing(4));
@@ -694,6 +736,7 @@ public class LifeActivity extends Activity {
             if (recent != null && !raw.isEmpty() && raw.equals(recent.optString("activity_note")))
                 note = raw.startsWith("阅读《") && raw.contains("》") ? raw.substring(0, raw.indexOf("》")+1) : sourceLabel(entry.optString("source"));
             if (!note.isEmpty()) row.addView(summary(note, 2), spacing(6));
+            pressFeedback(row, 12);
             row.setOnClickListener(v -> showEpisode(entry));
             content.addView(row, spacing(4));
         }
