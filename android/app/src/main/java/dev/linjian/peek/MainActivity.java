@@ -71,29 +71,28 @@ public class MainActivity extends Activity {
     private String latestVersionName = AppPrefs.APP_VERSION_NAME;
     private String latestApkUrl = "";
     private String latestChangelog = "";
-    private TextView brandText, headerTitle, headerSubtitle, statusText, debugText, knownAppsText, homeModeStatusText, gateStatusText, nowStatePermissionText;
+    private TextView brandText, headerTitle, headerSubtitle, statusText, homeModeStatusText, gateStatusText, nowStatePermissionText;
     private TextView weatherLocationsText, themeText;
 
     private TextView guidianSummaryText, guidianDetailText, guidianSettingsStatusText, guidianAvatarText, versionStatusText, updateChangelogText, licenseSummaryText;
     private Button toggleButton, accessibilityButton, usageAccessButton;
-    private Button addPackageButton, testPackageButton, refreshGateButton, addGateAppButton, addWeatherLocationButton, setCurrentWeatherButton;
+    private Button refreshGateButton, addGateAppButton, addWeatherLocationButton, setCurrentWeatherButton;
     private Button testGuidianButton, saveGuidianSettingsButton, chooseGuidianAvatarButton, guidianThemeDuskButton, guidianThemeCloudButton, guidianThemeBerryButton;
-    private Button themeCreamButton, themeBlueButton, themePeachButton, themeNightButton, themeMintButton, themePurpleButton, drawerThemeButton, drawerNowStateButton, locationPermissionButton, overlayPermissionButton, notificationListenerButton;
-    private Button drawerConnectionButton, drawerPermissionButton, drawerKnownAppsButton, drawerHomeModeButton, drawerGateAddButton, drawerReminderButton, drawerCycleButton, drawerDebugButton, drawerWeatherButton, drawerVersionButton, checkUpdateButton, downloadUpdateButton;
-    private Button drawerGuidianSettingsButton;
+    private Button themeCreamButton, themeBlueButton, themePeachButton, themeNightButton, themeMintButton, themePurpleButton, locationPermissionButton, overlayPermissionButton, notificationListenerButton;
+    private Button drawerGateAddButton, checkUpdateButton, downloadUpdateButton;
     private CheckBox remindersEnabled, batteryRuleEnabled, screenRuleEnabled, waterRuleEnabled, restRuleEnabled, cycleEnabled, foregroundPopupEnabled, homeModeEnabled, homeModeForceEnabled, appGateEnabled;
     private CheckBox guidianEnabled, guidianRemoteEnabled, guidianFullscreenEnabled, guidianQuietEnabled;
     private Button tabSettings;
 
     private View sectionSettings, sectionSee, sectionGate;
     private View topHeader;
-    private View drawerTheme, drawerNowState, drawerConnection, drawerPermission, drawerKnownApps, drawerHomeMode, drawerGateAdd, drawerReminder, drawerCycle, drawerDebug, drawerAppGate, drawerWeather, drawerVersion;
+    private View drawerTheme, drawerNowState, drawerConnection, drawerPermission, drawerHomeMode, drawerGateAdd, drawerReminder, drawerCycle, drawerAppGate, drawerWeather, drawerVersion;
     private View drawerGuidianSettings;
-    private EditText serverUrl, tokenInput, deviceInput, intervalInput, cityInput, weatherInput, userNameInput, companionNameInput;
+    private EditText serverUrl, tokenInput, deviceInput, intervalInput, userNameInput, companionNameInput;
     private EditText weatherAliasInput, weatherCityInput, weatherNoteInput;
     private EditText batteryThresholdInput, screenThresholdInput, waterIntervalInput, restIntervalInput;
     private EditText lastPeriodStartInput, cycleLengthInput, periodLengthInput, cycleRemindBeforeInput;
-    private EditText appAliasInput, appPackageInput, targetAppsInput, homeThresholdInput, homeCooldownInput, homeTargetInput, gateAliasInput, gatePackageInput;
+    private EditText targetAppsInput, homeThresholdInput, homeCooldownInput, homeTargetInput, gateAliasInput, gatePackageInput;
     private EditText guidianIntervalInput, guidianCooldownInput, guidianDailyMaxInput, guidianQuietStartInput, guidianQuietEndInput, guidianTargetPackageInput, guidianPromptInput, guidianReasonInput;
     private boolean serviceRunning = false;
     private String currentTab;
@@ -175,8 +174,6 @@ public class MainActivity extends Activity {
         if (overlayPermissionButton != null) overlayPermissionButton.setOnClickListener(v -> openOverlayPermissionSettings());
         if (notificationListenerButton != null) notificationListenerButton.setOnClickListener(v -> openNotificationListenerSettings());
         if (toggleButton != null) toggleButton.setOnClickListener(v -> { if (serviceRunning) stopCompanionService(); else startCompanionService(); });
-        if (addPackageButton != null) addPackageButton.setOnClickListener(v -> addPackageAlias());
-        if (testPackageButton != null) testPackageButton.setOnClickListener(v -> testCustomPackage());
         if (addGateAppButton != null) addGateAppButton.setOnClickListener(v -> addGateApp());
         if (addWeatherLocationButton != null) addWeatherLocationButton.setOnClickListener(v -> addWeatherLocation(false));
         if (setCurrentWeatherButton != null) setCurrentWeatherButton.setOnClickListener(v -> addWeatherLocation(true));
@@ -194,55 +191,41 @@ public class MainActivity extends Activity {
 
         bindThemeButton(themeCreamButton, "奶油绿"); bindThemeButton(themeBlueButton, "雾蓝白"); bindThemeButton(themePeachButton, "白桃粉"); bindThemeButton(themeNightButton, "夜航黑"); bindThemeButton(themeMintButton, "薄荷透明"); bindThemeButton(themePurpleButton, "星云紫");
 
-        bindDrawer(drawerThemeButton, drawerTheme, "主题");
-        bindDrawer(drawerNowStateButton, drawerNowState, "感知权限");
-        bindDrawer(drawerWeatherButton, drawerWeather, "天气地区");
-        bindDrawer(drawerConnectionButton, drawerConnection, "连接设置");
-        bindDrawer(drawerPermissionButton, drawerPermission, "权限与运行");
-
-        bindDrawer(drawerKnownAppsButton, drawerKnownApps, "应用映射");
-        bindDrawer(drawerHomeModeButton, drawerHomeMode, "回家模式");
         bindDrawer(drawerGateAddButton, drawerGateAdd, "添加可锁 App");
-        bindDrawer(drawerReminderButton, drawerReminder, "主动提醒规则");
-        bindDrawer(drawerCycleButton, drawerCycle, "生理期提醒");
-        bindDrawer(drawerDebugButton, drawerDebug, "高级调试日志");
-        bindDrawer(drawerGuidianSettingsButton, drawerGuidianSettings, "归电设置");
-        bindDrawer(drawerVersionButton, drawerVersion, "版本、更新与许可");
-
-        headerTitle.setText("设置");
-        headerTitle.setTextSize(24);
+        topHeader.setPadding(dp(18), dp(5), dp(12), dp(5));
+        headerTitle.setTextSize(21);
         headerSubtitle.setVisibility(View.GONE);
         brandText.setVisibility(View.GONE);
         tabSettings.setText("返回");
         tabSettings.setContentDescription("返回");
-        tabSettings.setOnClickListener(v -> finish());
+        tabSettings.setOnClickListener(v -> onBackPressed());
+        showSettingsPage(settingsHome);
         sectionSettings.setVisibility(View.VISIBLE);
         applyVisualTheme();
     }
 
     private void bindViews() {
-        topHeader = findViewById(R.id.topHeader); brandText = findViewById(R.id.brandText); headerTitle = findViewById(R.id.headerTitle); headerSubtitle = findViewById(R.id.headerSubtitle); statusText = findViewById(R.id.statusText); debugText = findViewById(R.id.debugText); knownAppsText = findViewById(R.id.knownAppsText); homeModeStatusText = findViewById(R.id.homeModeStatusText); gateStatusText = findViewById(R.id.gateStatusText); nowStatePermissionText = findViewById(R.id.nowStatePermissionText);
+        topHeader = findViewById(R.id.topHeader); brandText = findViewById(R.id.brandText); headerTitle = findViewById(R.id.headerTitle); headerSubtitle = findViewById(R.id.headerSubtitle); statusText = findViewById(R.id.statusText); homeModeStatusText = findViewById(R.id.homeModeStatusText); gateStatusText = findViewById(R.id.gateStatusText); nowStatePermissionText = findViewById(R.id.nowStatePermissionText);
         weatherLocationsText = findViewById(R.id.weatherLocationsText); themeText = findViewById(R.id.themeText);
 
         guidianSettingsStatusText = findViewById(R.id.guidianSettingsStatusText); guidianAvatarText = findViewById(R.id.guidianAvatarText); versionStatusText = findViewById(R.id.versionStatusText); updateChangelogText = findViewById(R.id.updateChangelogText); licenseSummaryText = findViewById(R.id.licenseSummaryText);
         toggleButton = findViewById(R.id.toggleButton); accessibilityButton = findViewById(R.id.accessibilityButton); usageAccessButton = findViewById(R.id.usageAccessButton);
-        addPackageButton = findViewById(R.id.addPackageButton); testPackageButton = findViewById(R.id.testPackageButton); refreshGateButton = findViewById(R.id.refreshGateButton); addGateAppButton = findViewById(R.id.addGateAppButton); addWeatherLocationButton = findViewById(R.id.addWeatherLocationButton); setCurrentWeatherButton = findViewById(R.id.setCurrentWeatherButton);
+        refreshGateButton = findViewById(R.id.refreshGateButton); addGateAppButton = findViewById(R.id.addGateAppButton); addWeatherLocationButton = findViewById(R.id.addWeatherLocationButton); setCurrentWeatherButton = findViewById(R.id.setCurrentWeatherButton);
         saveGuidianSettingsButton = findViewById(R.id.saveGuidianSettingsButton); chooseGuidianAvatarButton = findViewById(R.id.chooseGuidianAvatarButton); guidianThemeDuskButton = findViewById(R.id.guidianThemeDuskButton); guidianThemeCloudButton = findViewById(R.id.guidianThemeCloudButton); guidianThemeBerryButton = findViewById(R.id.guidianThemeBerryButton);
-        themeCreamButton = findViewById(R.id.themeCreamButton); themeBlueButton = findViewById(R.id.themeBlueButton); themePeachButton = findViewById(R.id.themePeachButton); themeNightButton = findViewById(R.id.themeNightButton); themeMintButton = findViewById(R.id.themeMintButton); themePurpleButton = findViewById(R.id.themePurpleButton); drawerThemeButton = findViewById(R.id.drawerThemeButton); drawerNowStateButton = findViewById(R.id.drawerNowStateButton); locationPermissionButton = findViewById(R.id.locationPermissionButton); overlayPermissionButton = findViewById(R.id.overlayPermissionButton); notificationListenerButton = findViewById(R.id.notificationListenerButton);
-        drawerConnectionButton = findViewById(R.id.drawerConnectionButton); drawerPermissionButton = findViewById(R.id.drawerPermissionButton); drawerKnownAppsButton = findViewById(R.id.drawerKnownAppsButton); drawerHomeModeButton = findViewById(R.id.drawerHomeModeButton); drawerGateAddButton = findViewById(R.id.drawerGateAddButton); drawerReminderButton = findViewById(R.id.drawerReminderButton); drawerCycleButton = findViewById(R.id.drawerCycleButton); drawerDebugButton = findViewById(R.id.drawerDebugButton); drawerWeatherButton = findViewById(R.id.drawerWeatherButton); drawerVersionButton = findViewById(R.id.drawerVersionButton); checkUpdateButton = findViewById(R.id.checkUpdateButton); downloadUpdateButton = findViewById(R.id.downloadUpdateButton);
-        drawerGuidianSettingsButton = findViewById(R.id.drawerGuidianSettingsButton);
+        themeCreamButton = findViewById(R.id.themeCreamButton); themeBlueButton = findViewById(R.id.themeBlueButton); themePeachButton = findViewById(R.id.themePeachButton); themeNightButton = findViewById(R.id.themeNightButton); themeMintButton = findViewById(R.id.themeMintButton); themePurpleButton = findViewById(R.id.themePurpleButton); locationPermissionButton = findViewById(R.id.locationPermissionButton); overlayPermissionButton = findViewById(R.id.overlayPermissionButton); notificationListenerButton = findViewById(R.id.notificationListenerButton);
+        drawerGateAddButton = findViewById(R.id.drawerGateAddButton); checkUpdateButton = findViewById(R.id.checkUpdateButton); downloadUpdateButton = findViewById(R.id.downloadUpdateButton);
         remindersEnabled = findViewById(R.id.remindersEnabled); batteryRuleEnabled = findViewById(R.id.batteryRuleEnabled); screenRuleEnabled = findViewById(R.id.screenRuleEnabled); waterRuleEnabled = findViewById(R.id.waterRuleEnabled); restRuleEnabled = findViewById(R.id.restRuleEnabled); cycleEnabled = findViewById(R.id.cycleEnabled); foregroundPopupEnabled = findViewById(R.id.foregroundPopupEnabled); homeModeEnabled = findViewById(R.id.homeModeEnabled); homeModeForceEnabled = findViewById(R.id.homeModeForceEnabled); appGateEnabled = findViewById(R.id.appGateEnabled);
         guidianEnabled = findViewById(R.id.guidianEnabled); guidianRemoteEnabled = findViewById(R.id.guidianRemoteEnabled); guidianFullscreenEnabled = findViewById(R.id.guidianFullscreenEnabled); guidianQuietEnabled = findViewById(R.id.guidianQuietEnabled);
         tabSettings = findViewById(R.id.tabSettings);
         sectionSettings = findViewById(R.id.sectionSettings);
 
-        drawerTheme = findViewById(R.id.drawerTheme); drawerNowState = findViewById(R.id.drawerNowState); drawerConnection = findViewById(R.id.drawerConnection); drawerPermission = findViewById(R.id.drawerPermission); drawerKnownApps = findViewById(R.id.drawerKnownApps); drawerHomeMode = findViewById(R.id.drawerHomeMode); drawerGateAdd = findViewById(R.id.drawerGateAdd); drawerReminder = findViewById(R.id.drawerReminder); drawerCycle = findViewById(R.id.drawerCycle); drawerDebug = findViewById(R.id.drawerDebug); drawerAppGate = findViewById(R.id.drawerAppGate); drawerWeather = findViewById(R.id.drawerWeather); drawerVersion = findViewById(R.id.drawerVersion);
+        drawerTheme = findViewById(R.id.drawerTheme); drawerNowState = findViewById(R.id.drawerNowState); drawerConnection = findViewById(R.id.drawerConnection); drawerPermission = findViewById(R.id.drawerPermission); drawerHomeMode = findViewById(R.id.drawerHomeMode); drawerGateAdd = findViewById(R.id.drawerGateAdd); drawerReminder = findViewById(R.id.drawerReminder); drawerCycle = findViewById(R.id.drawerCycle); drawerAppGate = findViewById(R.id.drawerAppGate); drawerWeather = findViewById(R.id.drawerWeather); drawerVersion = findViewById(R.id.drawerVersion);
         drawerGuidianSettings = findViewById(R.id.drawerGuidianSettings);
-        serverUrl = findViewById(R.id.serverUrl); tokenInput = findViewById(R.id.tokenInput); deviceInput = findViewById(R.id.deviceInput); intervalInput = findViewById(R.id.intervalInput); cityInput = findViewById(R.id.cityInput); weatherInput = findViewById(R.id.weatherInput); userNameInput = findViewById(R.id.userNameInput); companionNameInput = findViewById(R.id.companionNameInput);
+        serverUrl = findViewById(R.id.serverUrl); tokenInput = findViewById(R.id.tokenInput); deviceInput = findViewById(R.id.deviceInput); intervalInput = findViewById(R.id.intervalInput); userNameInput = findViewById(R.id.userNameInput); companionNameInput = findViewById(R.id.companionNameInput);
         weatherAliasInput = findViewById(R.id.weatherAliasInput); weatherCityInput = findViewById(R.id.weatherCityInput); weatherNoteInput = findViewById(R.id.weatherNoteInput);
         batteryThresholdInput = findViewById(R.id.batteryThresholdInput); screenThresholdInput = findViewById(R.id.screenThresholdInput); waterIntervalInput = findViewById(R.id.waterIntervalInput); restIntervalInput = findViewById(R.id.restIntervalInput);
         lastPeriodStartInput = findViewById(R.id.lastPeriodStartInput); cycleLengthInput = findViewById(R.id.cycleLengthInput); periodLengthInput = findViewById(R.id.periodLengthInput); cycleRemindBeforeInput = findViewById(R.id.cycleRemindBeforeInput);
-        appAliasInput = findViewById(R.id.appAliasInput); appPackageInput = findViewById(R.id.appPackageInput); targetAppsInput = findViewById(R.id.targetAppsInput); homeThresholdInput = findViewById(R.id.homeThresholdInput); homeCooldownInput = findViewById(R.id.homeCooldownInput); homeTargetInput = findViewById(R.id.homeTargetInput); gateAliasInput = findViewById(R.id.gateAliasInput); gatePackageInput = findViewById(R.id.gatePackageInput);
+        targetAppsInput = findViewById(R.id.targetAppsInput); homeThresholdInput = findViewById(R.id.homeThresholdInput); homeCooldownInput = findViewById(R.id.homeCooldownInput); homeTargetInput = findViewById(R.id.homeTargetInput); gateAliasInput = findViewById(R.id.gateAliasInput); gatePackageInput = findViewById(R.id.gatePackageInput);
         guidianIntervalInput = findViewById(R.id.guidianIntervalInput); guidianCooldownInput = findViewById(R.id.guidianCooldownInput); guidianDailyMaxInput = findViewById(R.id.guidianDailyMaxInput); guidianQuietStartInput = findViewById(R.id.guidianQuietStartInput); guidianQuietEndInput = findViewById(R.id.guidianQuietEndInput); guidianTargetPackageInput = findViewById(R.id.guidianTargetPackageInput); guidianPromptInput = findViewById(R.id.guidianPromptInput); guidianReasonInput = findViewById(R.id.guidianReasonInput);
     }
 
@@ -250,23 +233,18 @@ public class MainActivity extends Activity {
         LinearLayout settings = scrollColumn(sectionSettings);
         if (settings != null) {
             settings.setPadding(0, 0, 0, dp(42));
-            Button privacyButton = actionButton("隐私与记录  ›", false);
-            privacyButton.setTag("dynamic_privacy");
             LinearLayout privacy = cardColumn();
-            privacy.setTag("dynamic_privacy");
-            privacy.setVisibility(View.GONE);
-            privacy.addView(title("隐私与记录", 15));
+            privacy.addView(title("本机记录", 15));
             CheckBox journeyToggle = new CheckBox(this);
             journeyToggle.setText("记录本机今日轨迹");
-            journeyToggle.setTextSize(11);
+            journeyToggle.setTextSize(14);
             journeyToggle.setChecked(AppPrefs.get(this).getBoolean(AppPrefs.KEY_JOURNEY_ENABLED, true));
             journeyToggle.setOnCheckedChangeListener((b, checked) -> {
                 AppPrefs.get(this).edit().putBoolean(AppPrefs.KEY_JOURNEY_ENABLED, checked).apply();
-
             });
             privacy.addView(journeyToggle);
-            privacy.addView(body("行动记录只展示脱敏摘要；今日轨迹不记录普通滑动、输入内容或屏幕文字。", 9));
-            bindDrawer(privacyButton, privacy, "隐私与记录");
+            privacy.addView(body("行动记录只展示脱敏摘要；今日轨迹不记录普通滑动、输入内容或屏幕文字。", 12));
+
 
             LinearLayout randomSettings = cardColumn();
             randomSettings.setTag("dynamic_casual_random");
@@ -291,21 +269,8 @@ public class MainActivity extends Activity {
                 randomCount.setEnabled(checked);
             });
             randomCount.setEnabled(randomEnabled.isChecked());
-            LinearLayout advanced = pageColumn();
-            for (View view : new View[]{drawerGuidianSettingsButton, drawerGuidianSettings,
-                    drawerWeatherButton, drawerWeather, drawerCycleButton, drawerCycle,
-                    drawerHomeModeButton, drawerHomeMode, drawerKnownAppsButton, drawerKnownApps,
-                    drawerDebugButton, drawerDebug}) advanced.addView(take(view));
-            Button advancedButton = actionButton("高级设置", false);
-            bindDrawer(advancedButton, advanced, "高级设置");
-            advanced.setVisibility(View.GONE);
             LinearLayout contact = pageColumn();
-            contact.addView(randomSettings);
-            contact.addView(take(drawerReminderButton));
-            contact.addView(take(drawerReminder));
-            contact.setVisibility(View.GONE);
-            Button contactButton = actionButton("联系与提醒", false);
-            bindDrawer(contactButton, contact, "联系与提醒");
+            contact.addView(randomSettings, marginBottom(10));
             LinearLayout safety = pageColumn();
             safety.addView(take(drawerAppGate));
             Button end = actionButton("结束当前专注", false);
@@ -318,37 +283,141 @@ public class MainActivity extends Activity {
                     }).show());
             endFocus = end;
             safety.addView(end);
-            safety.setVisibility(View.GONE);
+
             drawerAppGate.setVisibility(View.VISIBLE);
-            Button safetyButton = actionButton("安全与解除限制", false);
-            bindDrawer(safetyButton, safety, "安全与解除限制");
-            Button pocket = actionButton("小口袋地址  ›", false);
-            pocket.setOnClickListener(v -> { setResult(RESULT_OK); finish(); });
-            ((LinearLayout) drawerConnection).addView(pocket);
-            ((LinearLayout) drawerPermission).addView(take(statusText), 0);
-            statusText.setVisibility(View.VISIBLE);
             settings.removeAllViews();
-            if (getPackageName().endsWith(".lifetest.review")) {
-                drawerConnectionButton.setVisibility(View.GONE);
-                drawerPermissionButton.setVisibility(View.GONE);
-                drawerNowStateButton.setVisibility(View.GONE);
-                contactButton.setVisibility(View.GONE);
-                advancedButton.setVisibility(View.GONE);
-                drawerVersionButton.setVisibility(View.GONE);
+            boolean offline = getPackageName().endsWith(".lifetest.review");
+            settingsHome = cardColumn();
+            settingsHome.setPadding(0, dp(3), 0, dp(3));
+            settings.addView(settingsHome);
+            choice(settingsHome, "外观与主题", R.drawable.ic_eye, drawerTheme);
+            if (!offline) {
+                LinearLayout connection = (LinearLayout) drawerConnection;
+                connectionInfo = body("", 14);
+                connection.addView(connectionInfo, 0);
+                Button pocket = actionButton("小口袋地址  ›", false);
+                pocket.setOnClickListener(v -> { saveConnectionSettingsOnly(true); setResult(RESULT_OK); finish(); });
+                connection.addView(pocket);
+                Button refresh = actionButton("返回并刷新", false);
+                refresh.setOnClickListener(v -> { saveConnectionSettingsOnly(true); finish(); });
+                connection.addView(refresh);
+                choice(settingsHome, "连接与同步", R.drawable.ic_cloud, connection);
+
+                LinearLayout permissions = pageColumn();
+                ((LinearLayout) drawerPermission).addView(take(statusText), 0);
+                statusText.setVisibility(View.VISIBLE);
+                drawerPermission.setVisibility(View.VISIBLE);
+                permissions.addView(drawerPermission, marginBottom(10));
+                LinearLayout permissionsList = cardColumn();
+                permissions.addView(permissionsList);
+                choice(permissionsList, "感知权限", 0, drawerNowState);
+                choice(permissionsList, "联系与提醒", 0, contact);
+                option(permissionsList, "系统通知", 0, v -> {
+                    if (Build.VERSION.SDK_INT >= 26)
+                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                    else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
+                });
+                choice(settingsHome, "通知与权限", R.drawable.ic_heart_wave, permissions);
+                LinearLayout reminders = cardColumn();
+                contact.addView(reminders);
+                choice(reminders, "主动提醒规则", 0, drawerReminder);
+                choice(reminders, "生理期提醒", 0, drawerCycle);
+                choice(reminders, "天气地区", 0, drawerWeather);
+                choice(reminders, "归电提醒", 0, drawerGuidianSettings);
+                if (AppPrefs.get(this).getBoolean(AppPrefs.KEY_HOME_MODE_ENABLED, false))
+                    choice(reminders, "回家模式", 0, drawerHomeMode);
             }
-            for (View view : new View[]{drawerThemeButton, drawerTheme, drawerConnectionButton, drawerConnection,
-                    drawerPermissionButton, drawerPermission, drawerNowStateButton, drawerNowState, contactButton,
-                    contact, safetyButton, safety, privacyButton, privacy, advancedButton, advanced,
-                    drawerVersionButton, drawerVersion}) {
-                settings.addView(view, marginBottom(8));
-                if (view instanceof Button) ((Button) view).setMinHeight(dp(48));
-            }
-            if (getPackageName().endsWith(".lifetest.review")) {
-                settings.addView(body("离线验收 · " + getIntent().getStringExtra("version") +
-                        "\n生活与心事为节选，南京旅程来自游客实验。日记、纪念日与留言仅保存在本机。", 13));
-                pocket.setVisibility(View.GONE);
+            choice(privacy, "安全与解除限制", 0, safety);
+            option(privacy, "日记管理与备份", 0, v -> startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", "diary")));
+            choice(settingsHome, "隐私与数据", R.drawable.ic_shield, privacy);
+            if (offline) {
+                settings.addView(body("离线验收 · " + getIntent().getStringExtra("version") + " · 数据仅保存在本机", 13));
+            } else {
+                if (getPackageName().endsWith(".lifetest")) {
+                    ((TextView) drawerVersion.findViewById(R.id.updateTitle)).setText("生活测试版");
+                    versionStatusText.setText(getIntent().getStringExtra("version"));
+                    updateChangelogText.setText("更新时请使用同一签名的生活测试安装包覆盖安装。");
+                    checkUpdateButton.setVisibility(View.GONE);
+                    downloadUpdateButton.setVisibility(View.GONE);
+                }
+                choice(settingsHome, "关于应用", R.drawable.ic_book, drawerVersion);
             }
         }
+    }
+
+    private LinearLayout settingsHome;
+    private TextView connectionInfo;
+    private final java.util.ArrayDeque<View> parents = new java.util.ArrayDeque<>();
+
+    private void choice(LinearLayout list, String label, int icon, View page) {
+        page.setTag(label);
+        page.setVisibility(View.GONE);
+        scrollColumn(sectionSettings).addView(page);
+        option(list, label, icon, v -> {
+            parents.push(settingsPage);
+            showSettingsPage(page);
+        });
+    }
+
+    private View settingsPage;
+    private void showSettingsPage(View page) {
+        if (settingsPage != null) settingsPage.setVisibility(View.GONE);
+        settingsPage = page;
+        page.setVisibility(View.VISIBLE);
+        headerTitle.setText(page == settingsHome ? "设置" : page.getTag().toString());
+        if (page == drawerConnection) updateConnectionInfo();
+        ((ScrollView) sectionSettings).scrollTo(0, 0);
+        applyVisualTheme();
+    }
+
+    private void updateConnectionInfo() {
+        if (connectionInfo == null) return;
+        String palm = AppPrefs.server(this);
+        SharedPreferences prefs = getSharedPreferences("pocket_dashboard", MODE_PRIVATE);
+        String pocket = prefs.getString("admin_url", "");
+        boolean test = palm.startsWith("https://palm-life-qa.");
+        boolean mismatch = !pocket.isEmpty() && (test != pocket.startsWith("https://pocket-life-qa.") ||
+                !palm.equals(prefs.getString("paired_palm", palm)));
+        boolean production = palm.equals("https://zhangxinchuang-server-igpm.onrender.com");
+        String name = palm.isEmpty() ? "未连接" : test ? "隔离测试" :
+                production ? "正式服务" : "自定义服务";
+        connectionInfo.setText(name + " · " + (mismatch ? "请重新配对小口袋地址" :
+                AppPrefs.token(this).isEmpty() ? "请填写对应的 Token" :
+                pocket.isEmpty() && (getPackageName().endsWith(".lifetest") || !production) ? "请设置小口袋地址" : "返回后刷新验证"));
+    }
+
+    private void option(LinearLayout list, String label, int icon, View.OnClickListener click) {
+        if (list.getChildCount() > 0) {
+            View line = new View(this);
+            line.setTag("settings_line");
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 1);
+            lp.setMargins(icon == 0 ? 0 : dp(58), 0, dp(12), 0);
+            list.addView(line, lp);
+        }
+        LinearLayout row = horizontal();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(icon == 0 ? 50 : 62));
+        row.setPadding(dp(icon == 0 ? 2 : 16), dp(8), dp(14), dp(8));
+        row.setOnClickListener(click);
+        row.setFocusable(true);
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        row.setBackgroundResource(ripple.resourceId);
+        row.setTag("settings_row");
+        if (icon != 0) {
+            ImageView image = new ImageView(this);
+            image.setImageResource(icon);
+            image.setTag(icon);
+            image.setPadding(dp(6),dp(6),dp(6),dp(6));
+            row.addView(image, new LinearLayout.LayoutParams(dp(31),dp(31)));
+        }
+        TextView text = title(label, icon == 0 ? 15 : 16);
+        text.setPadding(dp(icon == 0 ? 0 : 12),0,0,0);
+        row.addView(text, new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow = body("›", 22);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(arrow);
+        list.addView(row);
     }
 
     private Button endFocus;
@@ -1252,8 +1321,6 @@ public class MainActivity extends Activity {
         if (tokenInput != null) tokenInput.setText(prefs.getString(AppPrefs.KEY_TOKEN, ""));
         if (deviceInput != null) deviceInput.setText(prefs.getString(AppPrefs.KEY_DEVICE, "android-phone"));
         if (intervalInput != null) intervalInput.setText(String.valueOf(prefs.getInt(AppPrefs.KEY_INTERVAL, AppPrefs.DEFAULT_POLL_INTERVAL_MS)));
-        if (cityInput != null) cityInput.setText(prefs.getString(AppPrefs.KEY_CITY, ""));
-        if (weatherInput != null) weatherInput.setText(prefs.getString(AppPrefs.KEY_WEATHER_NOTE, ""));
         if (weatherAliasInput != null) weatherAliasInput.setText(WeatherState.currentLocation(this).optString("name", "家"));
         if (weatherCityInput != null) weatherCityInput.setText(WeatherState.currentLocation(this).optString("city", ""));
         if (weatherNoteInput != null) weatherNoteInput.setText(WeatherState.currentLocation(this).optString("note", ""));
@@ -1298,7 +1365,7 @@ public class MainActivity extends Activity {
     private void bindConnectionAutoSave() {
         TextWatcher watcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { saveConnectionSettingsOnly(false); }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { saveConnectionSettingsOnly(false); updateConnectionInfo(); }
             @Override public void afterTextChanged(Editable s) { }
         };
         View.OnFocusChangeListener saveOnBlur = (v, focused) -> { if (!focused) saveConnectionSettingsOnly(true); };
@@ -1388,8 +1455,6 @@ public class MainActivity extends Activity {
         if (userNameInput != null) e.putString(AppPrefs.KEY_USER_NAME, userNameInput.getText().toString().trim().isEmpty() ? AppPrefs.DEFAULT_USER_NAME : userNameInput.getText().toString().trim());
         if (companionNameInput != null) e.putString(AppPrefs.KEY_COMPANION_NAME, companionNameInput.getText().toString().trim().isEmpty() ? AppPrefs.DEFAULT_COMPANION_NAME : companionNameInput.getText().toString().trim());
         if (intervalInput != null) e.putInt(AppPrefs.KEY_INTERVAL, parseInterval(intervalInput.getText().toString().trim()));
-        if (cityInput != null) e.putString(AppPrefs.KEY_CITY, cityInput.getText().toString().trim());
-        if (weatherInput != null) e.putString(AppPrefs.KEY_WEATHER_NOTE, weatherInput.getText().toString().trim());
         if (foregroundPopupEnabled != null) e.putBoolean(AppPrefs.KEY_FOREGROUND_POPUP, foregroundPopupEnabled.isChecked());
         if (remindersEnabled != null) e.putBoolean(AppPrefs.KEY_ACTIVE_REMINDERS, remindersEnabled.isChecked());
         if (batteryRuleEnabled != null) e.putBoolean(AppPrefs.KEY_RULE_BATTERY, batteryRuleEnabled.isChecked());
@@ -1495,6 +1560,16 @@ public class MainActivity extends Activity {
 
     private void styleTree(View v, UITheme t, boolean insideCard) {
         if (v == null) return;
+        if ("settings_line".equals(v.getTag())) v.setBackgroundColor(t.line);
+        if (v instanceof ImageView && v.getTag() instanceof Integer && settingsHome != null) {
+            int icon = (Integer) v.getTag();
+            int hue = icon == R.drawable.ic_cloud ? 0xff6493c4 : icon == R.drawable.ic_heart_wave ? 0xffbd6486 :
+                    icon == R.drawable.ic_shield ? 0xff719880 : icon == R.drawable.ic_book ? 0xffc28a43 : t.primary;
+            ((ImageView)v).setColorFilter(UITheme.blend(t.text, hue, .65f));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(11)); bg.setColor(UITheme.blend(t.card,hue,t.dark ? .28f : .16f));
+            v.setBackground(bg);
+        }
         if (v instanceof ImageView && "hero_side_flower_overlay".equals(v.getTag())) v.setAlpha(t.dark ? .58f : .96f);
         else if (v instanceof ImageView && "decorative_art".equals(v.getTag())) v.setAlpha(t.dark ? .52f : .92f);
         if (v instanceof ImageView && "theme_icon".equals(v.getTag())) { ((ImageView) v).setColorFilter(t.primary); v.setBackground(t.soft(18)); }
@@ -1503,7 +1578,10 @@ public class MainActivity extends Activity {
             tv.setIncludeFontPadding(false);
             tv.setTypeface(Typeface.create(tv.getTextSize() >= dp(17) ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             if (tv instanceof Button && !(tv instanceof CheckBox)) {
-                if ("drawer".equals(tv.getTag())) styleDrawerButton((Button) tv, t);
+                if (tv == tabSettings) {
+                    tv.setBackground(t.soft(16)); tv.setTextSize(14); tv.setTextColor(t.text);
+                    tv.setMinWidth(dp(62)); tv.setMinHeight(dp(48)); tv.setStateListAnimator(null); tv.setElevation(0);
+                } else if ("drawer".equals(tv.getTag())) styleDrawerButton((Button) tv, t);
                 else styleButton((Button) tv, t);
             } else if (tv instanceof EditText) {
                 tv.setTextColor(t.text); tv.setHintTextColor(t.subtext); tv.setTextSize(Math.min(13, tv.getTextSize() / getResources().getDisplayMetrics().scaledDensity));
@@ -1514,14 +1592,14 @@ public class MainActivity extends Activity {
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             boolean childInsideCard = insideCard;
-            if (v instanceof LinearLayout && v.getBackground() != null && !"calendar_day".equals(v.getTag()) && !"diary_paper".equals(v.getTag()) && v != ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0)) {
+            if (v instanceof LinearLayout && !"settings_row".equals(v.getTag()) && v.getBackground() != null && !"calendar_day".equals(v.getTag()) && !"diary_paper".equals(v.getTag()) && v != ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0)) {
                 ViewGroup.LayoutParams lp = v.getLayoutParams();
                 boolean bottomBar = lp != null && lp.height <= dp(52) && lp.height >= dp(42);
                 if (!bottomBar) {
                     if ("hero_panel".equals(v.getTag())) v.setBackground(t.hero());
                     else if ("status_strip".equals(v.getTag())) v.setBackground(t.soft(14));
                     else v.setBackground(t.card(20, 0.45f));
-                    v.setElevation(dp(1));
+                    v.setElevation(v == settingsHome ? 0 : dp(1));
                     childInsideCard = true;
                 }
             }
@@ -1583,6 +1661,15 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (diaryDateDrawerOverlay != null) { closeDiaryDateDrawer(null); return; }
         if (diaryContentOpen) { showDiaryHomePage(); return; }
+        if (!parents.isEmpty()) {
+            View focus = getCurrentFocus();
+            if (focus != null) {
+                focus.clearFocus();
+                ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focus.getWindowToken(), 0);
+            }
+            showSettingsPage(parents.pop());
+            return;
+        }
         super.onBackPressed();
     }
 
@@ -1776,18 +1863,16 @@ public class MainActivity extends Activity {
 
     private void stopCompanionService() { getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", true).apply(); stopService(new Intent(this, CompanionService.class)); DebugState.append(this, "已停止服务"); serviceRunning = false; updateUI(); }
 
-    private void addPackageAlias() { String alias = appAliasInput == null ? "" : appAliasInput.getText().toString().trim(); String pkg = appPackageInput == null ? "" : appPackageInput.getText().toString().trim(); if (alias.isEmpty()) { Toast.makeText(this, "先填应用名/昵称", Toast.LENGTH_SHORT).show(); return; } if (!AppPrefs.isPackageLike(pkg)) { Toast.makeText(this, "包名格式不对，例如 com.xingin.xhs", Toast.LENGTH_LONG).show(); return; } AppPrefs.saveCustomApp(this, alias, pkg); DebugState.append(this, "已保存可打开应用：" + alias + " → " + pkg); Toast.makeText(this, "已添加包名", Toast.LENGTH_SHORT).show(); updateUI(); }
     private void addGateApp() { String alias = gateAliasInput == null ? "" : gateAliasInput.getText().toString().trim(); String pkg = gatePackageInput == null ? "" : gatePackageInput.getText().toString().trim(); if (alias.isEmpty()) { Toast.makeText(this, "先填应用名/昵称", Toast.LENGTH_SHORT).show(); return; } if (!AppPrefs.isPackageLike(pkg)) { Toast.makeText(this, "包名格式不对，例如 com.xingin.xhs", Toast.LENGTH_LONG).show(); return; } AppGate.addGateApp(this, alias, pkg); DebugState.append(this, "已保存门禁应用：" + alias + " → " + pkg); Toast.makeText(this, "已添加到应用门禁", Toast.LENGTH_SHORT).show(); updateUI(); }
-    private void testCustomPackage() { String pkg = appPackageInput == null ? "" : appPackageInput.getText().toString().trim(); if (!AppPrefs.isPackageLike(pkg)) { Toast.makeText(this, "先填正确包名", Toast.LENGTH_SHORT).show(); return; } openPackage(pkg); }
-    private boolean openPackage(String pkg) { String result = CompanionService.openPackageResult(this, pkg); boolean ok = result.startsWith("opened_"); DebugState.append(this, "本机打开 App：" + result); Toast.makeText(this, ok ? "已尝试打开" : ("打开失败：" + result), Toast.LENGTH_SHORT).show(); updateUI(); return ok; }
     private void updateVersionUi() {
+        if (licenseSummaryText != null) licenseSummaryText.setText("本公开版保留原项目许可：可阅读、学习、个人自用部署和本地修改；二次分发、商业用途及移除作者说明须取得许可。详见源码包 LICENSE。");
+        if (getPackageName().contains(".lifetest")) return;
         boolean hasNew = latestVersionCode > AppPrefs.APP_VERSION_CODE;
         if (versionStatusText != null) {
             versionStatusText.setText("当前版本：" + AppPrefs.APP_VERSION_NAME + "（" + AppPrefs.APP_VERSION_CODE + "）\n" +
                     (hasNew ? "发现新版本：" + latestVersionName + "（" + latestVersionCode + "）" : "已是最新版本"));
         }
         if (updateChangelogText != null) updateChangelogText.setText(latestChangelog.isEmpty() ? "点击检查更新，可查看更新日志并前往下载最新版。" : latestChangelog);
-        if (licenseSummaryText != null) licenseSummaryText.setText("本公开版保留原项目许可：可阅读、学习、个人自用部署和本地修改；二次分发、商业用途及移除作者说明须取得许可。详见源码包 LICENSE。");
         if (downloadUpdateButton != null) downloadUpdateButton.setEnabled(hasNew && !latestApkUrl.isEmpty());
     }
 
@@ -2010,13 +2095,10 @@ public class MainActivity extends Activity {
         if (overlayPermissionButton != null) overlayPermissionButton.setText((Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) ? "悬浮窗权限：已开启" : "打开悬浮窗权限");
         if (notificationListenerButton != null) notificationListenerButton.setText(MediaState.hasNotificationListenerAccess(this) ? "媒体状态权限：已开启" : "打开媒体状态权限");
         if (nowStatePermissionText != null) nowStatePermissionText.setText("此刻状态：" + (NowState.hasLocationPermission(this) ? "定位已授权" : "定位未授权") + " · " + ((Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) ? "悬浮窗已授权" : "悬浮窗未授权") + " · " + (MediaState.hasNotificationListenerAccess(this) ? "媒体已授权" : "媒体未授权") + "\n用于状态卡片、应用门禁悬浮页和正在播放媒体显示。权限均由用户在本机开启。");
-        if (drawerWeatherButton != null && (drawerWeather == null || drawerWeather.getVisibility() != View.VISIBLE)) drawerWeatherButton.setText(WeatherState.summaryLine(this) + "  ›");
         if (weatherLocationsText != null) weatherLocationsText.setText(WeatherState.locationsText(this));
-        if (knownAppsText != null) knownAppsText.setText(AppPrefs.knownAppsText(this));
         if (homeModeStatusText != null) homeModeStatusText.setText(HomeMode.pretty(this));
 
         if (gateStatusText != null) gateStatusText.setText(AppGate.prettyClean(this));
-        if (debugText != null) debugText.setText(DebugState.get(this));
         if (themeText != null) themeText.setText("当前主题：" + AppPrefs.get(this).getString(AppPrefs.KEY_THEME, "白桃粉") + "\n点击后即时切换背景、卡片、按钮和底部导航。");
         if (guidianSummaryText != null) guidianSummaryText.setText(GuidianState.summaryText(this));
         if (guidianDetailText != null) guidianDetailText.setText(GuidianState.detailText(this));
@@ -2026,7 +2108,6 @@ public class MainActivity extends Activity {
             guidianAvatarText.setText(avatar == null || avatar.length() == 0 ? "当前使用默认头像。" : "已使用你选择的头像。\n" + avatar);
         }
         endFocus.setVisibility(FocusMode.config(this).optBoolean("active") ? View.VISIBLE : View.GONE);
-        if (drawerGuidianSettingsButton != null && (drawerGuidianSettings == null || drawerGuidianSettings.getVisibility() != View.VISIBLE)) drawerGuidianSettingsButton.setText("归电设置  ›");
         updateVersionUi();
         applyVisualTheme();
         updateGuardianCalendarView();
