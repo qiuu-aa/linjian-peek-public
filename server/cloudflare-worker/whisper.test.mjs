@@ -38,17 +38,21 @@ test('window whisper round trips between phone and MCP without unauthorized over
     return JSON.parse(response.result.content[0].text).whisper;
   }
 
-  const phone = { author: 'user', content: 'from phone' };
+  const phone = { author: 'user', content: 'from phone', expected_version: (await tool('get_window_whisper')).version };
   const saved = await (await request('/api/companion/whisper', phone)).json();
   assert.equal(saved.whisper.content, phone.content);
   assert.ok(Date.parse(saved.whisper.updated_at));
   assert.deepEqual(await tool('get_window_whisper'), saved.whisper);
-  const reply = await tool('set_window_whisper', { content: 'reply', author: 'companion' });
+  const reply = await tool('set_window_whisper', { content: 'reply', author: 'companion', expected_version: saved.whisper.version });
   assert.ok(reply.version > saved.whisper.version);
   assert.equal(reply.author, 'companion');
   assert.equal(reply.content, 'reply');
   assert.equal((await request('/api/companion/whisper', phone, 'wrong')).status, 403);
   assert.equal((await request('/mcp', call('set_window_whisper', phone), 'wrong')).status, 401);
+  const stale = { ...phone, expected_version: saved.whisper.version };
+  assert.equal((await request('/api/companion/whisper', stale)).status, 409);
+  const conflict = await (await request('/mcp', call('set_window_whisper', stale))).json();
+  assert.equal(conflict.result.isError, true);
   const refreshed = await (await request('/api/companion/state?limit=1')).json();
   assert.deepEqual(refreshed.whisper, reply);
 });

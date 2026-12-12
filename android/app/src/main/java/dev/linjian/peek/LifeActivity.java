@@ -56,7 +56,7 @@ public class LifeActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         theme = UITheme.current(this); themeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, "");
-        if (state != null) {
+        if (state != null && (CompanionWindowState.cacheKey(this) + pocketOrigin()).equals(state.getString("identity"))) {
             selected = state.getString("selected", "");
             page = state.getString("page", "life");
             showDaily = state.getBoolean("showDaily", false);
@@ -74,22 +74,28 @@ public class LifeActivity extends Activity {
             } catch (Exception invalid) { finish(); return; }
             buildRoot(); restorePosition(); return;
         }
+        if (settings().getString("paired_palm", "").isEmpty() && !settings().getString("admin_url", "").isEmpty()
+                && !AppPrefs.server(this).isEmpty()) {
+            settings().edit().putString("paired_palm", AppPrefs.server(this)).apply();
+        }
         connection = connectionIdentity();
         NowState.start(this);
         buildRoot();
-        if (!pocketOrigin().isEmpty()) load(); else showNotice("可在设置中连接小口袋");
+        if (pocketOrigin().isEmpty()) showNotice("可在设置中连接小口袋");
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (review == null && connection != null && !connection.equals(connectionIdentity())) {
             connection = connectionIdentity(); dashboard = new JSONObject(); drafts = new JSONObject(); selected = "";
-            scrollPositions.clear(); busy = false; render(); if (!pocketOrigin().isEmpty()) load();
+            scrollPositions.clear(); busy = false; whisperBusy = false; whisperStatus = ""; render();
+            showNotice(pocketOrigin().isEmpty() ? "请在连接设置中确认小口袋地址" : "");
         }
         if (theme != null && !themeName.equals(AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""))) {
             rememberPosition(); theme = UITheme.current(this); themeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""); navigation.clear(); buildRoot(); restorePosition();
         }
         if (page.equals("together")) { refreshTogether(); syncWhisper(); }
+        else if (review == null && !pocketOrigin().isEmpty()) { rememberPosition(); load(); }
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -103,6 +109,7 @@ public class LifeActivity extends Activity {
         state.putBoolean("showDaily", showDaily);
         state.putString("selected", selected);
         state.putString("page", page);
+        state.putString("identity", CompanionWindowState.cacheKey(this) + pocketOrigin());
         state.putString("drafts", drafts.toString());
         super.onSaveInstanceState(state);
     }
@@ -204,6 +211,7 @@ public class LifeActivity extends Activity {
         if (name.equals(page) && selected.isEmpty()) return;
         rememberPosition(); page = name; selected = ""; render(); restorePosition();
         if (page.equals("together")) syncWhisper();
+        else if (review == null && !pocketOrigin().isEmpty()) load();
     }
 
     private String versionName() {
@@ -282,13 +290,13 @@ public class LifeActivity extends Activity {
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
-                JSONObject data = request("/api/palm/dashboard", null);
+                JSONObject data = request(requestConnection, "/api/palm/dashboard", null);
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     dashboard = data; busy = false; refresh.setEnabled(true);
                     showNotice(""); render(); restorePosition();
                 });
-            } catch (Exception error) { showError(error); }
+            } catch (Exception error) { showError(requestConnection, error); }
         });
     }
 
@@ -565,8 +573,10 @@ public class LifeActivity extends Activity {
 
     private void syncWhisper() {
         if (!connected() || whisperBusy) return;
+        final String identity = connectionIdentity();
         whisperBusy = true;
         CompanionWindowState.sync(this, 1, (state, error) -> runOnUiThread(() -> {
+            if (destroyed || !identity.equals(connectionIdentity())) return;
             whisperBusy = false;
             whisperStatus = error.isEmpty() ? "" : "暂时无法同步，点刷新重试";
             refreshTogether();
@@ -574,6 +584,8 @@ public class LifeActivity extends Activity {
     }
 
     private void editWhisper(String content) {
+        JSONObject original = CompanionWindowState.whisper(this);
+        int version = original.optString("updated_at").isEmpty() ? 0 : original.optInt("version");
         EditText input = new EditText(this);
         input.setTextColor(theme.text);
         input.setText(content);
@@ -591,28 +603,36 @@ public class LifeActivity extends Activity {
                 input.setError("留言已更新，请重新打开再编辑"); return;
             }
             if (whisperBusy) { input.setError("正在刷新，请稍后再保存"); return; }
+            final String identity = connectionIdentity();
             whisperBusy = true;
             save.setEnabled(false);
-            CompanionWindowState.updateWhisper(this, value, "用户", (state, error) -> runOnUiThread(() -> {
+            CompanionWindowState.updateWhisper(this, value, "用户", version, (state, error) -> runOnUiThread(() -> {
+                if (destroyed || !identity.equals(connectionIdentity())) return;
                 whisperBusy = false;
-                if (destroyed) return;
                 save.setEnabled(true);
                 if (error.isEmpty()) { whisperStatus = ""; dialog.dismiss(); }
-                else input.setError("保存失败，请检查连接后重试");
+                else if (error.contains("revision_conflict")) {
+                    input.setError("对方刚刚更新了窗语，请先复制想保留的文字，再重新打开");
+                    syncWhisper();
+                } else input.setError("保存失败，请检查连接后重试");
                 refreshTogether();
             }));
         });
     }
 
     private void loadThreadHistory(JSONObject thread) { loadThreadHistory(thread, 0); }
-    private void loadThreadHistory(JSONObject thread, int offset) {
+    private void loadThreadHistory(JSONObject original, int offset) {
+        if (busy) return;
+        busy = true; refresh.setEnabled(false);
+        final String openedOn = page;
         final String requestConnection = connectionIdentity();
         JSONObject life = dashboard.optJSONObject("life");
         JSONArray questions = life == null ? null : life.optJSONArray("open_questions");
         network.execute(() -> {
             try {
-                JSONObject result = request("/api/palm/life-threads?offset=" + offset + "&id=" + java.net.URLEncoder.encode(thread.optString("id"), "UTF-8"), null);
+                JSONObject result = request(requestConnection, "/api/palm/life-threads?offset=" + offset + "&id=" + java.net.URLEncoder.encode(original.optString("id"), "UTF-8"), null);
                 JSONArray revisions = result.optJSONArray("revisions");
+                JSONObject thread = review == null ? result.getJSONArray("threads").getJSONObject(0) : original;
                 StringBuilder body = new StringBuilder();
                 if (offset == 0) {
                     body.append(readable(thread.optString("body")));
@@ -637,53 +657,84 @@ public class LifeActivity extends Activity {
                 boolean unchanged = revisions == null || revisions.length() == 0 ||
                     (offset == 0 && revisions.length() == 1 && thread.optInt("revision") == 1);
                 if (unchanged) body.append("暂无变化记录");
+                String previousRefs = offset == 0 ? thread.optString("source_refs") : "";
                 for (int i = 0; !unchanged && i < revisions.length(); i++) {
                     JSONObject r = revisions.optJSONObject(i); if (r == null) continue;
-                    body.append(lifeTime(r.optString("created_at"))).append(" · ").append(threadState(r.optString("state"))).append("\n").append(r.optString("body")).append("\n").append(r.optString("reason")).append("\n\n");
+                    body.append(lifeTime(r.optString("created_at"))).append(" · ").append(threadState(r.optString("state"))).append("\n").append(r.optString("body")).append("\n").append(r.optString("reason")).append("\n");
+                    String refs = r.optString("source_refs");
+                    if (refs.equals(previousRefs)) continue;
+                    previousRefs = refs;
+                    JSONArray links = r.optJSONArray("sources");
+                    for (int k = 0; links != null && k < links.length(); k++) {
+                        JSONObject source = links.getJSONObject(k);
+                        body.append("来自 ").append(lifeTime(source.optString("occurred_at"))).append(" · ")
+                            .append(readable(source.optString("activity_note"))).append("\n");
+                    }
+                    body.append("\n");
                 }
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
+                    busy = false; refresh.setEnabled(true);
+                    if (!openedOn.equals(page)) { if (review == null) load(); return; }
                     AlertDialog.Builder dialog = dialogBuilder().setTitle(thread.optString("title"))
                         .setMessage(body.toString()).setNegativeButton("合上", null);
                     if (review == null) dialog.setNeutralButton("整理这件心事", (d, w) -> chooseThreadState(thread));
                     if (!result.isNull("next_revision_offset")) dialog.setPositiveButton("更早的变化", (d, w) -> loadThreadHistory(thread, result.optInt("next_revision_offset")));
                     dialog.show();
                 });
-            } catch (Exception error) { showError(error); }
+            } catch (Exception error) { showError(requestConnection, error); }
         });
     }
     private void chooseThreadState(JSONObject thread) {
         String[] states = {"active", "paused", "abandoned", "resolved"};
         dialogBuilder().setTitle(thread.optString("title"))
-            .setItems(new String[]{"重新拾起", "先放一放", "决定放下", "已有答案"}, (d, which) -> saveThreadState(thread, states[which])).setNegativeButton("暂不改动", null).show();
+            .setItems(new String[]{"重新拾起", "先放一放", "决定放下", "已有答案", "改一改想法"}, (d, which) -> {
+                if (which < states.length) {
+                    if (!states[which].equals(thread.optString("state"))) saveThreadState(thread, states[which], thread.optString("body"));
+                    return;
+                }
+                EditText edit = new EditText(this);
+                edit.setTextColor(theme.text); edit.setMinLines(3);
+                edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1500)});
+                edit.setText(thread.optString("body"));
+                dialogBuilder().setTitle(thread.optString("title")).setView(edit).setNegativeButton("取消", null)
+                    .setPositiveButton("保存", (dialog, button) -> {
+                        String value = edit.getText().toString().trim();
+                        if (!value.isEmpty() && !value.equals(thread.optString("body")))
+                            saveThreadState(thread, thread.optString("state"), value);
+                    }).show();
+            }).setNegativeButton("暂不改动", null).show();
     }
-    private void saveThreadState(JSONObject thread, String state) {
+    private void saveThreadState(JSONObject thread, String state, String value) {
         if (busy) return;
         JSONObject body = new JSONObject();
         try {
-            for (String key : new String[]{"id", "kind", "title", "body", "source_refs", "related_thread_ids"}) body.put(key, thread.get(key));
-            body.put("expected_revision", thread.getInt("revision")); body.put("state", state);
+            for (String key : new String[]{"id", "kind", "title", "source_refs", "related_thread_ids"}) body.put(key, thread.get(key));
+            body.put("body", value); body.put("expected_revision", thread.getInt("revision")); body.put("state", state);
             body.put("event_key", java.util.UUID.randomUUID().toString()); body.put("reason", "在掌心窗里整理了这件心事");
         } catch (Exception error) { showNotice("先刷新这件心事，再试一次"); return; }
         busy = true; refresh.setEnabled(false);
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
-                request("/api/palm/life-threads", body);
+                request(requestConnection, "/api/palm/life-threads", body);
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     busy = false; refresh.setEnabled(true); load();
                 });
-            } catch (Exception error) { showError(error); }
+            } catch (Exception error) { showError(requestConnection, error); }
         });
     }
 
     private String threadState(String state) { return state.equals("paused") ? "暂放" : state.equals("abandoned") ? "放下了" : state.equals("resolved") ? "已有答案" : "还在心上"; }
     private void loadThreadArchive(int offset) {
+        if (busy) return;
+        busy = true; refresh.setEnabled(false);
+        final String openedOn = page;
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
-                JSONObject result = request("/api/palm/life-threads?offset=" + offset, null);
+                JSONObject result = request(requestConnection, "/api/palm/life-threads?offset=" + offset, null);
                 JSONArray records = result.optJSONArray("threads");
                 java.util.ArrayList<JSONObject> items = new java.util.ArrayList<>(); java.util.ArrayList<String> labels = new java.util.ArrayList<>();
                 for (int i = 0; records != null && i < records.length(); i++) {
@@ -692,12 +743,14 @@ public class LifeActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
+                    busy = false; refresh.setEnabled(true);
+                    if (!openedOn.equals(page)) { if (review == null) load(); return; }
                     AlertDialog.Builder dialog = dialogBuilder().setTitle("心事的来去").setItems(labels.toArray(new String[0]), (d, which) -> loadThreadHistory(items.get(which))).setNegativeButton("合上", null);
                     if (!result.isNull("next_offset")) dialog.setPositiveButton("更早的", (d, which) -> loadThreadArchive(result.optInt("next_offset")));
                     if (items.isEmpty()) dialog.setMessage("这里还没有留下心事。也可以在聊天时慢慢整理。");
                     dialog.show();
                 });
-            } catch (Exception error) { showError(error); }
+            } catch (Exception error) { showError(requestConnection, error); }
         });
     }
 
@@ -733,7 +786,17 @@ public class LifeActivity extends Activity {
             String[] note = readable(trip.optString("activity_note")).split("\n", 3);
             panel.addView(title(TRIP, note.length > 1 ? note[0] : "旅途中"));
             panel.addView(summary(note.length > 1 ? note[1] : note[0], 3), spacing(9));
-            panel.addView(text(lifeTime(trip.optString("occurred_at")), 12, false), spacing(8));
+            String origin = "";
+            JSONArray actions = trip.optJSONArray("actions");
+            for (int k = 0; actions != null && k < actions.length(); k++) {
+                JSONObject action = actions.optJSONObject(k);
+                if (action == null || !"succeeded".equals(action.optString("status")) || !action.has("source_url")) continue;
+                String identity = action.optString("world_identity");
+                if (identity.equals("account")) origin = " · 账号旅程";
+                if (identity.equals("local")) origin = " · 本地实验";
+            }
+            if (review == null && origin.isEmpty()) continue;
+            panel.addView(text(lifeTime(trip.optString("occurred_at")) + origin, 12, false), spacing(8));
             panel.setOnClickListener(v -> showEpisode(trip));
             content.addView(panel, spacing(10));
         }
@@ -778,6 +841,38 @@ public class LifeActivity extends Activity {
             bookInfo.setOnClickListener(v -> loadBookNotes(b));
             content.addView(bookInfo, spacing(10));
         }
+        if (!shelf.isNull("next_offset")) {
+            Button more = link("再翻一页书架");
+            more.setOnClickListener(v -> loadMoreBooks(shelf));
+            content.addView(more);
+        }
+    }
+
+    private void loadMoreBooks(JSONObject shelf) {
+        if (busy) return;
+        rememberPosition();
+        busy = true; refresh.setEnabled(false);
+        String expected = connectionIdentity();
+        network.execute(() -> {
+            try {
+                JSONObject next = request(expected, "/api/palm/bookshelf?offset=" + shelf.getInt("next_offset"), null);
+                JSONArray incoming = next.getJSONArray("books");
+                JSONArray books = shelf.getJSONArray("books");
+                runOnUiThread(() -> {
+                    if (destroyed || !expected.equals(connectionIdentity())) return;
+                    busy = false; refresh.setEnabled(true);
+                    java.util.HashSet<String> ids = new java.util.HashSet<>();
+                    for (int i = 0; i < books.length(); i++) ids.add(books.optJSONObject(i).optString("id"));
+                    for (int i = 0; i < incoming.length(); i++) {
+                        JSONObject book = incoming.optJSONObject(i);
+                        if (book != null && ids.add(book.optString("id"))) books.put(book);
+                    }
+                    try { shelf.put("next_offset", next.opt("next_offset")); }
+                    catch (org.json.JSONException error) { showError(expected, error); return; }
+                    render(); restorePosition();
+                });
+            } catch (Exception error) { showError(expected, error); }
+        });
     }
 
     private void renderPlans() {
@@ -797,14 +892,18 @@ public class LifeActivity extends Activity {
         }
     }
 
-    private void loadBookNotes(JSONObject book) {
+    private void loadBookNotes(JSONObject book) { loadBookNotes(book, 0); }
+    private void loadBookNotes(JSONObject original, int offset) {
+        if (busy) return;
+        busy = true; refresh.setEnabled(false);
+        final String openedOn = page;
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
-                JSONObject result = request("/api/palm/bookshelf?book_id=" + java.net.URLEncoder.encode(book.optString("id"), "UTF-8"), null);
-                String latest = readable(book.optString("note",""));
+                JSONObject result = request(requestConnection, "/api/palm/bookshelf?book_id=" + java.net.URLEncoder.encode(original.optString("id"), "UTF-8") + (offset == 0 ? "" : "&offset=" + offset), null);
+                JSONObject book = review == null ? result.getJSONArray("books").getJSONObject(0) : original;
                 StringBuilder body = new StringBuilder();
-                if (!latest.isEmpty()) body.append(latest).append("\n\n");
+                body.append("书签 · ").append(book.optInt("position")).append(" / ").append(book.optInt("total_chars")).append(" 字符\n");
                 if (!book.isNull("last_read_at")) body.append("上次翻书 · ").append(lifeTime(book.optString("last_read_at"))).append("\n");
                 JSONArray chapters = book.optJSONArray("chapters");
                 for (int i = 0; chapters != null && i < chapters.length(); i++) {
@@ -814,20 +913,29 @@ public class LifeActivity extends Activity {
                 for (int i = 0; sessions != null && i < sessions.length(); i++) {
                     JSONObject receipt = sessions.optJSONObject(i); if (receipt == null) continue;
                     String note = readable(receipt.optString("note", ""));
-                    if (i == 0 && !latest.isEmpty() && latest.equals(note) && "committed".equals(receipt.optString("status"))) continue;
                     String status = receipt.optString("status");
                     body.append("\n").append(status.equals("committed") ? "读过的片段" : status.equals("failed") ? "这次未能读到" : "取来的片段 · 尚未确认读过");
+                    body.append("\n").append(lifeTime(receipt.optString(status.equals("committed") ? "committed_at" : "created_at")))
+                        .append(" · ").append(receipt.optInt("start_position")).append("–").append(receipt.optInt("end_position"));
+                    if (!receipt.isNull("next_question")) body.append("\n").append(receipt.optString("next_question"));
                     if (!receipt.isNull("note")) body.append("\n").append(note);
                     if (!receipt.isNull("error")) body.append("\n这次读取遇到了一点问题，没有计入阅读进度。");
                 }
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
+                    busy = false; refresh.setEnabled(true);
+                    if (!openedOn.equals(page)) { if (review == null) load(); return; }
                     LinearLayout detail = column();
                     detail.addView(text(body.toString(), 15, false));
                     addLifeSource(detail, book.optString("source_url"));
-                    showDetail(book.optString("title"), detail);
+                    AlertDialog dialog = showDetail(book.optString("title"), detail);
+                    if (!result.isNull("next_offset")) {
+                        Button more = link("更早的阅读");
+                        more.setOnClickListener(v -> { dialog.dismiss(); loadBookNotes(book, result.optInt("next_offset")); });
+                        detail.addView(more);
+                    }
                 });
-            } catch (Exception error) { showError(error); }
+            } catch (Exception error) { showError(requestConnection, error); }
         });
     }
 
@@ -852,7 +960,9 @@ public class LifeActivity extends Activity {
             boolean contact = "contact".equals(entry.optString("kind")) || "companionship".equals(entry.optString("source"));
             int symbol = contact ? US : activity.equals("read") ? BOOK : activity.equals("travel") ? TRIP :
                 activity.equals("play") ? GAME : activity.equals("continue") ? INTEREST : activity.equals("think") ? IDEA : STORY;
-            String label = contact ? "陪伴" : activityLabel(activity);
+            String label = contact ? "陪伴 · 已排队" : activityLabel(activity);
+            if (!contact && experience != null && !"succeeded".equals(experience.optString("outcome")))
+                label += " · " + outcomeLabel(experience.optString("outcome"));
             LinearLayout row = column();
             row.setPadding(dp(3), dp(12), dp(3), dp(10));
             TextView activityTitle = title(symbol, label);
@@ -880,11 +990,11 @@ public class LifeActivity extends Activity {
         }
     }
 
-    private void showDetail(String label, LinearLayout detail) {
+    private AlertDialog showDetail(String label, LinearLayout detail) {
         ScrollView view = new ScrollView(this);
         detail.setPadding(dp(22),dp(14),dp(22),dp(14));
         view.addView(detail);
-        dialogBuilder().setTitle(label).setView(view).setPositiveButton("合上", null).show();
+        return dialogBuilder().setTitle(label).setView(view).setPositiveButton("合上", null).show();
     }
 
     private void showEpisode(JSONObject entry) {
@@ -930,7 +1040,7 @@ public class LifeActivity extends Activity {
         network.execute(() -> {
             try {
                 String path = "/api/palm/life-timeline?limit=20&before_time=" + java.net.URLEncoder.encode(cursor.optString("occurred_at"), "UTF-8") + "&before_ref=" + java.net.URLEncoder.encode(cursor.optString("episode_ref"), "UTF-8");
-                JSONObject page = request(path, null);
+                JSONObject page = request(requestConnection, path, null);
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     JSONObject timeline = dashboard.optJSONObject("timeline");
@@ -956,7 +1066,7 @@ public class LifeActivity extends Activity {
                     } catch (Exception ignored) { }
                     busy = false; refresh.setEnabled(true); showNotice("更早经历已载入"); render(); restorePosition();
                 });
-            } catch (Exception error) { showError(error); }
+            } catch (Exception error) { showError(requestConnection, error); }
         });
     }
 
@@ -1044,25 +1154,27 @@ public class LifeActivity extends Activity {
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
-                JSONObject result = request("/api/palm/feedback", body);
+                JSONObject result = request(requestConnection, "/api/palm/feedback", body);
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     try { run.put("user_rating", result.optInt("rating")); run.put("user_comment", result.optString("comment")); run.put("feedback_updated_at", result.optString("updated_at")); } catch (Exception ignored) { }
                     busy = false; refresh.setEnabled(true); button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); showNotice("评价已保存，之后也可以修改");
                 });
-            } catch (Exception error) { runOnUiThread(() -> { if (!destroyed && requestConnection.equals(connectionIdentity())) { button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); } }); showError(error); }
+            } catch (Exception error) { runOnUiThread(() -> { if (!destroyed && requestConnection.equals(connectionIdentity())) { button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); } }); showError(requestConnection, error); }
         });
     }
 
-    private JSONObject request(String path, JSONObject body) throws Exception {
+    private JSONObject request(String expected, String path, JSONObject body) throws Exception {
         if (review != null) {
             if (body != null) throw new Exception("验收记录仅供翻阅");
             return review.getJSONObject(path.substring("/api/palm/".length()));
         }
         String token = AppPrefs.token(this), server = AppPrefs.server(this), base = pocketOrigin();
+        if (!expected.equals(base + "\n" + server + "\n" + token)) throw new java.io.IOException();
+        if (base.isEmpty()) throw new Exception("请先在设置中连接小口袋");
         if (token.isEmpty() || server.isEmpty()) throw new Exception("请先在掌心窗的连接设置中保存服务器地址和 Token");
         URL serverUrl = new URL(server);
-        if (!"https".equals(serverUrl.getProtocol())) throw new Exception("小口袋需要使用 HTTPS 的掌心窗连接");
+        if (!"https".equals(serverUrl.getProtocol()) || serverUrl.getUserInfo() != null || serverUrl.getQuery() != null || serverUrl.getRef() != null) throw new Exception("小口袋需要使用 HTTPS 的掌心窗连接");
         String palmOrigin = serverUrl.getProtocol() + "://" + serverUrl.getHost() + (serverUrl.getPort() > 0 && serverUrl.getPort() != 443 ? ":" + serverUrl.getPort() : "");
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         try {
@@ -1073,6 +1185,9 @@ public class LifeActivity extends Activity {
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             }
             int status = connection.getResponseCode();
+            if (status == 404 || status == 405) throw new Exception("这里还没有这项服务，请检查小口袋地址和版本");
+            if (status == 401) throw new SecurityException(errorMessage("palm_token_invalid"));
+            if (status == 403) throw new SecurityException(errorMessage("palm_server_mismatch"));
             InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
             if (stream == null) throw new Exception("小口袋暂时没有响应，请稍后刷新");
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -1097,19 +1212,29 @@ public class LifeActivity extends Activity {
         return "小口袋暂时无法完成请求，请稍后重试";
     }
 
-    private void showError(Exception error) {
-        String message = error.getMessage();
-        if (error instanceof java.io.IOException || error instanceof org.json.JSONException) message = "暂时无法连接小口袋，请检查网络后刷新";
-        final String visible = message == null ? "加载失败，请稍后刷新" : message;
-        runOnUiThread(() -> { if (!destroyed) { busy = false; refresh.setEnabled(true); showNotice(visible); } });
+    private void showError(String expected, Exception error) {
+        runOnUiThread(() -> {
+            if (destroyed || !expected.equals(connectionIdentity())) return;
+            busy = false; refresh.setEnabled(true);
+            if (error instanceof SecurityException) {
+                dashboard = new JSONObject(); drafts = new JSONObject(); selected = "";
+                scrollPositions.clear(); render();
+            }
+            boolean known = error.getClass() == Exception.class || error instanceof SecurityException;
+            showNotice(known ? error.getMessage() : "暂时无法连接小口袋，请检查网络后刷新");
+        });
     }
 
     private SharedPreferences settings() { return getSharedPreferences("pocket_dashboard", MODE_PRIVATE); }
     private String pocketOrigin() {
         String saved = settings().getString("admin_url", "");
+        // A new Palm server must never send its credentials to the previous server's Pocket.
+        String paired = settings().getString("paired_palm", "");
+        if (!paired.isEmpty() && !paired.equals(AppPrefs.server(this))) return "";
         // The existing personal Palm deployment is already paired with this Pocket Worker.
         // For any other self-hosted Palm server, continue using its explicitly configured Pocket URL.
         if (saved == null || saved.trim().isEmpty()) {
+            if (getPackageName().endsWith(".lifetest")) return "";
             try {
                 URL palm = new URL(AppPrefs.server(this));
                 if ("https".equals(palm.getProtocol()) && "zhangxinchuang-server-igpm.onrender.com".equalsIgnoreCase(palm.getHost())) {
@@ -1120,7 +1245,7 @@ public class LifeActivity extends Activity {
         }
         try {
             URL url = new URL(saved.trim());
-            if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) return "";
+            if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null || url.getQuery() != null || url.getRef() != null) return "";
             return "https://" + url.getHost() + (url.getPort() > 0 && url.getPort() != 443 ? ":" + url.getPort() : "");
         } catch (Exception ignored) { return ""; }
     }
@@ -1131,9 +1256,9 @@ public class LifeActivity extends Activity {
         AlertDialog dialog = dialogBuilder().setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用掌心窗已保存的连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString().trim();
-            try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) throw new Exception(); }
+            try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null || url.getQuery() != null || url.getRef() != null) throw new Exception(); }
             catch (Exception error) { input.setError("请输入有效的 HTTPS 小口袋地址"); return; }
-            settings().edit().putString("admin_url", value).apply();
+            settings().edit().putString("admin_url", value).putString("paired_palm", AppPrefs.server(this)).apply();
             dialog.dismiss();
             connection = connectionIdentity();
             selected = ""; dashboard = new JSONObject(); drafts = new JSONObject();
