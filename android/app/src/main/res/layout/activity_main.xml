@@ -31,7 +31,7 @@
                     android:id="@+id/brandText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="PALM WINDOW  ·  掌心窗"
+                    android:text="先生的小口袋"
                     android:textSize="8sp"
                     android:letterSpacing="0.12"
                     android:textColor="#FFD37091" />
@@ -200,10 +200,10 @@
 
                 <LinearLayout android:id="@+id/drawerConnection" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:visibility="gone" android:layout_marginBottom="8dp">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="正式服务和隔离测试使用不同的 Token。切换前请先清空原密钥。" android:textSize="10sp" android:textColor="#FF7E928C" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@+id/serverUrl" android:text="掌心窗地址" android:textSize="13sp" android:layout_marginTop="6dp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@+id/serverUrl" android:text="感知服务地址" android:textSize="13sp" android:layout_marginTop="6dp" />
                     <EditText android:id="@+id/serverUrl" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="服务器地址，例如 https://xxx.onrender.com" android:textSize="14sp" android:minHeight="48dp" android:singleLine="true" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@+id/tokenInput" android:text="掌心窗密钥" android:textSize="13sp" android:layout_marginTop="6dp" />
-                    <EditText android:id="@+id/tokenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="掌心窗 Token" android:textSize="14sp" android:inputType="textPassword" android:saveEnabled="false" android:minHeight="48dp" android:singleLine="true" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@+id/tokenInput" android:text="感知服务密钥" android:textSize="13sp" android:layout_marginTop="6dp" />
+                    <EditText android:id="@+id/tokenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="感知服务 Token" android:textSize="14sp" android:inputType="textPassword" android:saveEnabled="false" android:minHeight="48dp" android:singleLine="true" />
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@+id/deviceInput" android:text="设备名称" android:textSize="13sp" android:layout_marginTop="6dp" />
                     <EditText android:id="@+id/deviceInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="设备 ID，默认 android-phone" android:textSize="14sp" android:minHeight="48dp" android:singleLine="true" />
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@+id/intervalInput" android:text="轮询间隔（毫秒）" android:textSize="13sp" android:layout_marginTop="6dp" />

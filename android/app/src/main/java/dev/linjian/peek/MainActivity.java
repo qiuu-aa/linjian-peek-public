@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         ((LinearLayout) drawerCycle).addView(saveCycle);
         if (!getPackageName().endsWith(".lifetest.review")) NowState.start(this);
 
-        DebugState.append(this, "掌心窗公开版 v" + AppPrefs.APP_VERSION_NAME + " 已打开");
+        DebugState.append(this, "先生的小口袋公开版 v" + AppPrefs.APP_VERSION_NAME + " 已打开");
         if (!getPackageName().endsWith(".lifetest.review") && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13);
         serviceRunning = CompanionService.isRunning();
         updateUI();
@@ -331,10 +331,10 @@ public class MainActivity extends Activity {
             option(privacy, "日记管理与备份", 0, v -> startActivity(new Intent(this, MainActivity.class).putExtra("life_destination", "diary")));
             choice(settingsHome, "隐私与数据", R.drawable.ic_shield, privacy);
             if (offline) {
-                settings.addView(body("离线验收 · " + getIntent().getStringExtra("version") + " · 数据仅保存在本机", 13));
+                settings.addView(body(getString(R.string.app_name) + " · " + getIntent().getStringExtra("version") + " · 数据仅保存在本机", 13));
             } else {
+                ((TextView) drawerVersion.findViewById(R.id.updateTitle)).setText(getString(R.string.app_name));
                 if (getPackageName().endsWith(".lifetest")) {
-                    ((TextView) drawerVersion.findViewById(R.id.updateTitle)).setText("生活测试版");
                     versionStatusText.setText(getIntent().getStringExtra("version"));
                     updateChangelogText.setText("更新时请使用同一签名的生活测试安装包覆盖安装。");
                     checkUpdateButton.setVisibility(View.GONE);
@@ -936,7 +936,7 @@ public class MainActivity extends Activity {
     }
 
     private void showDiaryCoverMenu() {
-        new AlertDialog.Builder(this).setTitle("更换封面").setItems(new String[]{"掌心窗柔和纸质封面", "从本机选择图片"}, (d, which) -> { if (which == 0) { DiaryState.updateCover(this, diaryBookId, DiaryState.DEFAULT_COVER, ""); showDiaryHomePage(); } else chooseDiaryCover(); }).show();
+        new AlertDialog.Builder(this).setTitle("更换封面").setItems(new String[]{"先生的小口袋柔和纸质封面", "从本机选择图片"}, (d, which) -> { if (which == 0) { DiaryState.updateCover(this, diaryBookId, DiaryState.DEFAULT_COVER, ""); showDiaryHomePage(); } else chooseDiaryCover(); }).show();
     }
 
     private void chooseDiaryCover() { try { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("image/*"); i.addCategory(Intent.CATEGORY_OPENABLE); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION); startActivityForResult(i, REQ_DIARY_COVER); } catch (Exception e) { Toast.makeText(this, "系统相册没有接住封面选择", Toast.LENGTH_SHORT).show(); } }
@@ -1802,7 +1802,7 @@ public class MainActivity extends Activity {
         try {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.setType("application/json"); i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.putExtra(Intent.EXTRA_TITLE, "掌心窗-TA的日记-" + new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()) + ".json");
+            i.putExtra(Intent.EXTRA_TITLE, "先生的小口袋-TA的日记-" + new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()) + ".json");
             startActivityForResult(i, REQ_DIARY_EXPORT);
         } catch (Exception e) { Toast.makeText(this, "系统文件管理器没有接住导出", Toast.LENGTH_SHORT).show(); }
     }
@@ -1854,7 +1854,7 @@ public class MainActivity extends Activity {
         saveSettings();
         String url = serverUrl == null ? "" : serverUrl.getText().toString().trim(); String token = tokenInput == null ? "" : tokenInput.getText().toString().trim();
         if (url.isEmpty() || token.isEmpty()) { Toast.makeText(this, "请填写服务器地址和 Token", Toast.LENGTH_SHORT).show(); return; }
-        if (ScreenshotService.getInstance() == null) { DebugState.append(this, "启动失败：无障碍服务未连接"); Toast.makeText(this, "请先开启掌心窗无障碍服务", Toast.LENGTH_LONG).show(); openAccessibilitySettings(); return; }
+        if (ScreenshotService.getInstance() == null) { DebugState.append(this, "启动失败：无障碍服务未连接"); Toast.makeText(this, "请先开启先生的小口袋无障碍服务", Toast.LENGTH_LONG).show(); openAccessibilitySettings(); return; }
         getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", false).apply(); requestIgnoreBatteryOptimization();
         Intent intent = new Intent(this, CompanionService.class); intent.putExtra("server_url", url); intent.putExtra("token", token);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent); else startService(intent);
@@ -1928,10 +1928,10 @@ public class MainActivity extends Activity {
             getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putLong(PREF_A11Y_SETTINGS_OPENED_AT, System.currentTimeMillis()).apply();
             Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             startActivity(i);
-            Toast.makeText(this, "开启“掌心窗服务”后返回；若返回仍未开启，请先允许受限设置", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "开启“先生的小口袋服务”后返回；若返回仍未开启，请先允许受限设置", Toast.LENGTH_LONG).show();
             scheduleAccessibilityFollowupChecks();
         } catch (Exception e) {
-            Toast.makeText(this, "设置 → 应用 → 掌心窗 → 允许受限设置；再到无障碍开启掌心窗服务", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "设置 → 应用 → 先生的小口袋 → 允许受限设置；再到无障碍开启先生的小口袋服务", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1940,9 +1940,9 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
             i.setData(Uri.parse("package:" + getPackageName()));
             startActivity(i);
-            Toast.makeText(this, "如有右上角菜单，请先点“允许受限设置”，再回无障碍开启掌心窗服务", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "如有右上角菜单，请先点“允许受限设置”，再回无障碍开启先生的小口袋服务", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(this, "设置 → 应用 → 掌心窗 → 右上角 → 允许受限设置", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "设置 → 应用 → 先生的小口袋 → 右上角 → 允许受限设置", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1950,13 +1950,13 @@ public class MainActivity extends Activity {
         try {
             new AlertDialog.Builder(this)
                     .setTitle("无障碍还没真正连上")
-                    .setMessage("如果你在系统无障碍里打开后，回到掌心窗又变成未开启，通常是系统还没完成绑定，或 Android/部分国产系统拦截了侧载 APK 的无障碍权限。\n\n请先等 5-10 秒；如果仍未开启，到“应用信息 → 掌心窗 → 右上角菜单”允许受限设置，然后再回无障碍开启“掌心窗服务”。")
+                    .setMessage("如果你在系统无障碍里打开后，回到先生的小口袋又变成未开启，通常是系统还没完成绑定，或 Android/部分国产系统拦截了侧载 APK 的无障碍权限。\n\n请先等 5-10 秒；如果仍未开启，到“应用信息 → 先生的小口袋 → 右上角菜单”允许受限设置，然后再回无障碍开启“先生的小口袋服务”。")
                     .setPositiveButton("去无障碍设置", (d, w) -> openAccessibilitySettings())
                     .setNegativeButton("去应用信息", (d, w) -> openAppDetailsSettings())
                     .setNeutralButton("我知道了", null)
                     .show();
         } catch (Exception e) {
-            Toast.makeText(this, "先允许受限设置，再开启掌心窗服务", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "先允许受限设置，再开启先生的小口袋服务", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -2059,9 +2059,9 @@ public class MainActivity extends Activity {
     private void openNotificationListenerSettings() {
         try {
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-            Toast.makeText(this, "开启“掌心窗媒体状态”后返回；仅用于此刻卡片显示正在播放的音频", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "开启“先生的小口袋媒体状态”后返回；仅用于此刻卡片显示正在播放的音频", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(this, "设置 → 应用 → 特殊权限 → 通知使用权 → 掌心窗媒体状态", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "设置 → 应用 → 特殊权限 → 通知使用权 → 先生的小口袋媒体状态", Toast.LENGTH_LONG).show();
         }
     }
     private void requestLocationPermission() {

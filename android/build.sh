@@ -22,28 +22,46 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/apk" "$OUT/compiled_res"
 MANIFEST="$SRC/AndroidManifest.xml"
 ASSETS=()
 APK="$PROJECT/Zhangxinchuang-public-v0.3.9.4.apk"
+RES="$SRC/res"
 if [ "${LIFE_TEST_BUILD:-0}" = "1" ]; then
+    RES="$OUT/res"
+    cp -R "$SRC/res" "$RES"
     MANIFEST="$OUT/AndroidManifest.xml"
-    python3 - "$SRC/AndroidManifest.xml" "$MANIFEST" <<'PYTEST'
+    python3 - "$SRC/AndroidManifest.xml" "$MANIFEST" "$RES" "${LIFE_REVIEW_FILE:-}" <<'PYTEST'
+from pathlib import Path
 import sys
-s = open(sys.argv[1]).read().replace('package="dev.linjian.peek"', 'package="dev.linjian.peek.lifetest"')
+source, target, res = map(Path, sys.argv[1:4])
+offline = bool(sys.argv[4])
+suffix, badge = ("验收", "#657DB7") if offline else ("测试", "#BD6553")
+strings = res / "values/strings.xml"
+strings.write_text(strings.read_text().replace("先生的小口袋", "先生的小口袋·" + suffix))
+mark = res / "drawable/pocket_mark.xml"
+dot = f'<path android:fillColor="{badge}" android:strokeColor="#FFF8E9" android:strokeWidth="1.6" android:pathData="M69,35a6,6 0,1 0,12 0a6,6 0,1 0,-12 0"/>'
+mark.write_text(mark.read_text().replace("</vector>", dot + "</vector>"))
+s = source.read_text().replace('package="dev.linjian.peek"', 'package="dev.linjian.peek.lifetest"')
 s = s.replace('android:name=".', 'android:name="dev.linjian.peek.')
-s = s.replace('android:label="掌心窗"', 'android:label="掌心窗·生活测试"')
-s = s.replace('android:versionName="0.3.9.4"', 'android:versionName="0.4.0-life-test"')
-open(sys.argv[2], 'w').write(s)
+s = s.replace('android:versionName="0.3.9.4"', 'android:versionName="0.4.1-life-test"')
+s = s.replace('android:versionCode="30904"', 'android:versionCode="40001"')
+# Launchers may truncate after the first two CJK characters.
+s = s.replace('android:name="dev.linjian.peek.LifeActivity"', f'android:name="dev.linjian.peek.LifeActivity" android:label="{suffix}·先生的小口袋"')
+target.write_text(s)
 PYTEST
     APK="$PROJECT/Zhangxinchuang-life-test.apk"
     if [ -n "${LIFE_REVIEW_FILE:-}" ]; then
         mkdir -p "$OUT/review"
         cp "$LIFE_REVIEW_FILE" "$OUT/review/review.json"
         ASSETS=(-A "$OUT/review")
-        sed -i -e 's/peek.lifetest"/peek.lifetest.review"/' -e 's/掌心窗·生活测试/掌心窗·生活验收/' -e '/android.permission.INTERNET/d' "$MANIFEST"
+        sed -i -e 's/peek.lifetest"/peek.lifetest.review"/' -e '/android.permission.INTERNET/d' "$MANIFEST"
         APK="$PROJECT/Zhangxinchuang-life-review.apk"
     fi
+elif [ "${LIFE_CANDIDATE_BUILD:-0}" = "1" ]; then
+    MANIFEST="$OUT/AndroidManifest.xml"
+    sed -e 's/versionCode="30904"/versionCode="40000"/' -e 's/versionName="0.3.9.4"/versionName="0.4.0-rc1"/' "$SRC/AndroidManifest.xml" > "$MANIFEST"
+    APK="$PROJECT/Pocket-candidate.apk"
 fi
 
 echo "=== Compiling resources ==="
-$BUILD_TOOLS/aapt2 compile --dir "$SRC/res" -o "$OUT/compiled_res/"
+$BUILD_TOOLS/aapt2 compile --dir "$RES" -o "$OUT/compiled_res/"
 
 echo "=== Linking resources ==="
 $BUILD_TOOLS/aapt2 link \
@@ -57,7 +75,16 @@ $BUILD_TOOLS/aapt2 link \
 
 echo "=== Compiling Java ==="
 find "$SRC/java" -name "*.java" > "$OUT/sources.txt"
-echo "$OUT/gen/$PKG_PATH/R.java" >> "$OUT/sources.txt"
+# Keep service reports and About aligned with the installed variant.
+python3 - "$MANIFEST" "$OUT/gen/$PKG_PATH/BuildVersion.java" <<'PYVERSION'
+import sys, xml.etree.ElementTree as ET
+manifest = ET.parse(sys.argv[1]).getroot()
+ns = "{http://schemas.android.com/apk/res/android}"
+with open(sys.argv[2], "w") as out:
+    out.write('package dev.linjian.peek; final class BuildVersion { static final String NAME = "%s"; static final int CODE = %d; }' %
+              (manifest.get(ns + "versionName"), int(manifest.get(ns + "versionCode"))))
+PYVERSION
+find "$OUT/gen" -name "*.java" >> "$OUT/sources.txt"
 javac -encoding UTF-8 -source 11 -target 11 -classpath "$PLATFORM" -d "$OUT/classes" @"$OUT/sources.txt"
 
 echo "=== Creating DEX ==="

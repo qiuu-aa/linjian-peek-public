@@ -88,7 +88,7 @@ public class LifeActivity extends Activity {
         super.onResume();
         if (review == null && connection != null && !connection.equals(connectionIdentity())) {
             connection = connectionIdentity(); dashboard = new JSONObject(); drafts = new JSONObject(); selected = "";
-            scrollPositions.clear(); busy = false; whisperBusy = false; whisperStatus = ""; render();
+            scrollPositions.clear(); refresh.setEnabled(true); busy = false; whisperBusy = false; whisperStatus = ""; render();
             showNotice(pocketOrigin().isEmpty() ? "请在连接设置中确认小口袋地址" : "");
         }
         if (theme != null && !themeName.equals(AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""))) {
@@ -179,19 +179,40 @@ public class LifeActivity extends Activity {
         return v;
     }
 
-    private void corner(LinearLayout panel, int motif, int hue, int width, int height, int edge) {
-        Drawable mark = getDrawable(motif).mutate();
-        mark.setTint(tint(hue));
-        mark.setAlpha(theme.dark ? 88 : 64);
-        LayerDrawable paper = new LayerDrawable(new Drawable[]{panel.getBackground(), mark});
-        paper.setLayerSize(1, dp(width), dp(height));
-        paper.setLayerGravity(1, Gravity.END | edge);
-        paper.setLayerInsetRelative(1, 0, dp(8), dp(13), dp(10));
-        panel.setBackground(paper);
+    // One small, opaque tile per theme. No drawing work in the scroll listener.
+    private Drawable paperTexture(int base) {
+        int side = 128;
+        android.graphics.Bitmap tile = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
+        java.util.Random grain = new java.util.Random(87);
+        for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) {
+            int delta = grain.nextInt(7) - 3;
+            tile.setPixel(x, y, android.graphics.Color.rgb(
+                    Math.min(255, Math.max(0, android.graphics.Color.red(base) + delta)),
+                    Math.min(255, Math.max(0, android.graphics.Color.green(base) + delta)),
+                    Math.min(255, Math.max(0, android.graphics.Color.blue(base) + delta))));
+        }
+        android.graphics.drawable.BitmapDrawable paper = new android.graphics.drawable.BitmapDrawable(getResources(), tile);
+        paper.setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT);
+        return paper;
     }
 
-    private void section(String name) {
-        content.addView(text(name, 20, true), spacing(content.getChildCount()==0 ? 6 : 26));
+    private void section(String name, int symbol) {
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(text(name, 20, true));
+        int motif = page.equals("thoughts") ? R.drawable.note_marks :
+                page.equals("together") ? R.drawable.keepsake :
+                symbol == TRIP ? R.drawable.postmark : R.drawable.chapter_rule;
+        android.widget.ImageView mark = new android.widget.ImageView(this);
+        mark.setImageResource(motif);
+        mark.setColorFilter(UITheme.blend(theme.text, tint(symbol), .78f));
+        mark.setImageAlpha(theme.dark ? 155 : 132);
+        mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, dp(27));
+        space.setMarginStart(dp(12));
+        line.addView(mark, space);
+        content.addView(line, spacing(content.getChildCount()==0 ? 6 : 26));
     }
 
     private TextView summary(String value, int lines) {
@@ -209,9 +230,11 @@ public class LifeActivity extends Activity {
 
     private void changePage(String name) {
         if (name.equals(page) && selected.isEmpty()) return;
-        rememberPosition(); page = name; selected = ""; render(); restorePosition();
+        rememberPosition();
+        if (busy) showNotice("");
+        page = name; selected = ""; render(); restorePosition();
         if (page.equals("together")) syncWhisper();
-        else if (review == null && !pocketOrigin().isEmpty()) load();
+        else if (review == null && dashboard.length() == 0 && !pocketOrigin().isEmpty()) load();
     }
 
     private String versionName() {
@@ -223,7 +246,7 @@ public class LifeActivity extends Activity {
         LinearLayout root = column();
         root.setPadding(dp(18), dp(12), dp(18), dp(10));
         int background = theme.name.equals("白桃粉") ? 0xfffaf8f2 : theme.bgTop;
-        root.setBackgroundColor(background);
+        root.setBackground(paperTexture(background));
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(theme.bgBottom);
         getWindow().getDecorView().setSystemUiVisibility(theme.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
@@ -234,6 +257,7 @@ public class LifeActivity extends Activity {
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         refresh = link("刷新");
         refresh.setOnClickListener(v -> { if (page.equals("together")) { refreshTogether(); syncWhisper(); } else { rememberPosition(); load(); } });
+        refresh.setEnabled(!busy);
         if (review == null) header.addView(refresh);
         Button settings = link("");
         settings.setContentDescription("设置");
@@ -286,7 +310,8 @@ public class LifeActivity extends Activity {
 
     private void load() {
         if (busy) return;
-        busy = true; refresh.setEnabled(false); showNotice("正在载入生活足迹…");
+        busy = true; refresh.setEnabled(false);
+        showNotice(dashboard.length() == 0 && !page.equals("together") ? "正在载入生活足迹…" : "");
         final String requestConnection = connectionIdentity();
         network.execute(() -> {
             try {
@@ -405,7 +430,7 @@ public class LifeActivity extends Activity {
         Set<String> seen = new HashSet<>();
         Set<String> prompts = new HashSet<>();
         for (int group : new int[]{INTEREST, IDEA, TRIP}) {
-            section(group == INTEREST ? "近期兴趣" : group == IDEA ? "现在的理解" : "以后想做");
+            section(group == INTEREST ? "近期兴趣" : group == IDEA ? "现在的理解" : "以后想做", group);
             int start = content.getChildCount();
             for (int i = 0; threads != null && i < threads.length(); i++) {
                 JSONObject thread = threads.optJSONObject(i); if (thread == null) continue;
@@ -413,7 +438,6 @@ public class LifeActivity extends Activity {
                 int category = kind.equals("interest") ? INTEREST : kind.equals("intention") ? TRIP : IDEA;
                 if (category != group) continue;
                 LinearLayout panel = paper(group);
-                if (group == IDEA) corner(panel, R.drawable.note_marks, IDEA, 44, 18, Gravity.TOP);
                 panel.addView(title(group == TRIP ? STORY : group, thread.optString("title")));
                 String preview = readable(thread.optString("body"));
                 if (group == INTEREST) {
@@ -475,7 +499,7 @@ public class LifeActivity extends Activity {
     }
 
     private void renderTogether() {
-        section("我们的日子");
+        section("我们的日子", US);
         LinearLayout days = paper(US);
         long start = AppPrefs.get(this).getLong(AppPrefs.KEY_COMPANION_FIRST_DAY, 0);
 
@@ -504,7 +528,7 @@ public class LifeActivity extends Activity {
         calendar.setOnClickListener(v -> openPage("calendar"));
         content.addView(calendar, spacing(4));
 
-        section("共同回忆");
+        section("共同回忆", US);
         JSONArray notes = DiaryState.annotations(this);
         JSONArray entries = DiaryState.entries(this);
         java.util.Map<String, JSONObject> pages = new java.util.HashMap<>();
@@ -711,7 +735,7 @@ public class LifeActivity extends Activity {
         try {
             for (String key : new String[]{"id", "kind", "title", "source_refs", "related_thread_ids"}) body.put(key, thread.get(key));
             body.put("body", value); body.put("expected_revision", thread.getInt("revision")); body.put("state", state);
-            body.put("event_key", java.util.UUID.randomUUID().toString()); body.put("reason", "在掌心窗里整理了这件心事");
+            body.put("event_key", java.util.UUID.randomUUID().toString()); body.put("reason", "在先生的小口袋里整理了这件心事");
         } catch (Exception error) { showNotice("先刷新这件心事，再试一次"); return; }
         busy = true; refresh.setEnabled(false);
         final String requestConnection = connectionIdentity();
@@ -778,14 +802,9 @@ public class LifeActivity extends Activity {
         continuation();
         JSONObject life = dashboard.optJSONObject("life");
         JSONArray trips = life == null ? null : life.optJSONArray("journeys");
-        if (trips != null && trips.length() > 0) section("旅行手记");
+        boolean firstTrip = true;
         for (int i = 0; trips != null && i < trips.length(); i++) {
             JSONObject trip = trips.optJSONObject(i); if (trip == null) continue;
-            LinearLayout panel = paper(TRIP);
-            corner(panel, R.drawable.travel_route, TRIP, 78, 26, Gravity.BOTTOM);
-            String[] note = readable(trip.optString("activity_note")).split("\n", 3);
-            panel.addView(title(TRIP, note.length > 1 ? note[0] : "旅途中"));
-            panel.addView(summary(note.length > 1 ? note[1] : note[0], 3), spacing(9));
             String origin = "";
             JSONArray actions = trip.optJSONArray("actions");
             for (int k = 0; actions != null && k < actions.length(); k++) {
@@ -796,12 +815,20 @@ public class LifeActivity extends Activity {
                 if (identity.equals("local")) origin = " · 本地实验";
             }
             if (review == null && origin.isEmpty()) continue;
+            if (firstTrip) {
+                section("旅行手记", TRIP);
+                firstTrip = false;
+            }
+            LinearLayout panel = paper(TRIP);
+            String[] note = readable(trip.optString("activity_note")).split("\n", 3);
+            panel.addView(title(TRIP, note.length > 1 ? note[0] : "旅途中"));
+            panel.addView(summary(note.length > 1 ? note[1] : note[0], 3), spacing(9));
             panel.addView(text(lifeTime(trip.optString("occurred_at")) + origin, 12, false), spacing(8));
             panel.setOnClickListener(v -> showEpisode(trip));
             content.addView(panel, spacing(10));
         }
         renderReadingState();
-        section("游戏与探索");
+        section("游戏与探索", GAME);
         Button toy = link("Cedar Toy · 玩一会儿、去旅行  ›");
         toy.setCompoundDrawablesRelative(icon(GAME),null,null,null);
         toy.setCompoundDrawablePadding(dp(10));
@@ -814,7 +841,7 @@ public class LifeActivity extends Activity {
     }
 
     private void renderReadingState() {
-        section("书架");
+        section("书架", BOOK);
         JSONObject shelf = dashboard.optJSONObject("bookshelf");
         JSONArray books = shelf == null ? null : shelf.optJSONArray("books");
         if (books == null || books.length() == 0) {
@@ -824,7 +851,6 @@ public class LifeActivity extends Activity {
         for (int i = 0; i < books.length(); i++) {
             JSONObject b = books.optJSONObject(i); if (b == null) continue;
             LinearLayout bookInfo = paper(BOOK);
-            corner(bookInfo, BOOK, BOOK, 40, 40, Gravity.CENTER_VERTICAL);
             bookInfo.addView(title(BOOK, b.optString("title")));
             String author = b.optString("author", "").trim();
             if (!author.isEmpty()) bookInfo.addView(text(author, 13, false), spacing(4));
@@ -941,7 +967,7 @@ public class LifeActivity extends Activity {
 
     private void renderTimeline() {
         JSONObject timeline = dashboard.optJSONObject("timeline");
-        section("最近的足迹");
+        section("最近的足迹", STORY);
         if (timeline == null) {
             content.addView(text("这里暂时没有同步到生活时间线。", 15, false), spacing(8));
             return;
@@ -975,7 +1001,18 @@ public class LifeActivity extends Activity {
             String note = readable(raw);
             if (recent != null && !raw.isEmpty() && raw.equals(recent.optString("activity_note")))
                 note = raw.startsWith("阅读《") && raw.contains("》") ? raw.substring(0, raw.indexOf("》")+1) : sourceLabel(entry.optString("source"));
-            if (!note.isEmpty()) row.addView(summary(note, 2), spacing(6));
+            if (!note.isEmpty()) {
+                TextView excerpt = summary(note, 2);
+                GradientDrawable rule = new GradientDrawable();
+                rule.setColor(UITheme.blend(theme.bgTop, tint(symbol), .45f));
+                LayerDrawable margin = new LayerDrawable(new Drawable[]{rule});
+                margin.setLayerWidth(0, dp(1));
+                margin.setLayerGravity(0, Gravity.START | Gravity.FILL_VERTICAL);
+                margin.setLayerInsetRelative(0, dp(13), dp(2), 0, dp(2));
+                excerpt.setBackground(margin);
+                excerpt.setPadding(dp(36), 0, 0, 0);
+                row.addView(excerpt, spacing(6));
+            }
             pressFeedback(row, 12);
             row.setOnClickListener(v -> showEpisode(entry));
             content.addView(row, spacing(4));
@@ -1064,7 +1101,7 @@ public class LifeActivity extends Activity {
                         life.put("display_episodes", new JSONArray(unique.values()));
                         if (page.has("next_display_cursor")) life.put("next_display_cursor", page.opt("next_display_cursor"));
                     } catch (Exception ignored) { }
-                    busy = false; refresh.setEnabled(true); showNotice("更早经历已载入"); render(); restorePosition();
+                    busy = false; refresh.setEnabled(true); showNotice(""); render(); restorePosition();
                 });
             } catch (Exception error) { showError(requestConnection, error); }
         });
@@ -1172,9 +1209,9 @@ public class LifeActivity extends Activity {
         String token = AppPrefs.token(this), server = AppPrefs.server(this), base = pocketOrigin();
         if (!expected.equals(base + "\n" + server + "\n" + token)) throw new java.io.IOException();
         if (base.isEmpty()) throw new Exception("请先在设置中连接小口袋");
-        if (token.isEmpty() || server.isEmpty()) throw new Exception("请先在掌心窗的连接设置中保存服务器地址和 Token");
+        if (token.isEmpty() || server.isEmpty()) throw new Exception("请先在连接与同步中保存服务器地址和 Token");
         URL serverUrl = new URL(server);
-        if (!"https".equals(serverUrl.getProtocol()) || serverUrl.getUserInfo() != null || serverUrl.getQuery() != null || serverUrl.getRef() != null) throw new Exception("小口袋需要使用 HTTPS 的掌心窗连接");
+        if (!"https".equals(serverUrl.getProtocol()) || serverUrl.getUserInfo() != null || serverUrl.getQuery() != null || serverUrl.getRef() != null) throw new Exception("小口袋需要使用 HTTPS 的感知服务连接");
         String palmOrigin = serverUrl.getProtocol() + "://" + serverUrl.getHost() + (serverUrl.getPort() > 0 && serverUrl.getPort() != 443 ? ":" + serverUrl.getPort() : "");
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         try {
@@ -1202,10 +1239,10 @@ public class LifeActivity extends Activity {
     }
 
     private String errorMessage(String code) {
-        if (code.equals("palm_token_required") || code.equals("palm_token_invalid")) return "掌心窗连接验证未通过，请检查连接设置里的 Token";
-        if (code.equals("palm_server_mismatch")) return "当前掌心窗服务器与这个小口袋尚未关联";
-        if (code.equals("palm_not_configured")) return "这个小口袋还没有开启掌心窗连接";
-        if (code.equals("palm_auth_unavailable")) return "掌心窗服务器暂时没有响应，请稍后刷新";
+        if (code.equals("palm_token_required") || code.equals("palm_token_invalid")) return "感知服务连接验证未通过，请检查连接设置里的 Token";
+        if (code.equals("palm_server_mismatch")) return "当前感知服务器与这个小口袋尚未关联";
+        if (code.equals("palm_not_configured")) return "这个小口袋还没有开启感知服务连接";
+        if (code.equals("palm_auth_unavailable")) return "感知服务器暂时没有响应，请稍后刷新";
         if (code.equals("revision_conflict")) return "这件心事有了新的变化，刷新后再整理吧";
         if (code.equals("run_not_completed")) return "当天活动完成后才能评价";
         if (code.equals("not_found")) return "没有找到这一天的活动，请刷新后重试";
@@ -1253,7 +1290,7 @@ public class LifeActivity extends Activity {
     private void configure() {
         EditText input = new EditText(this); input.setSingleLine(true); input.setTextColor(theme.text); input.setHintTextColor(theme.subtext); input.setText(settings().getString("admin_url", "").isEmpty() ? pocketOrigin() : settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址");
         LinearLayout wrapper = column(); wrapper.setPadding(dp(20), dp(8), dp(20), dp(8)); wrapper.addView(input);
-        AlertDialog dialog = dialogBuilder().setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用掌心窗已保存的连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
+        AlertDialog dialog = dialogBuilder().setTitle("连接小口袋").setMessage("第一次只需填一次小口袋网址。沿用已保存的感知服务连接，不需要重新登录或输入关联码。").setView(wrapper).setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null || url.getQuery() != null || url.getRef() != null) throw new Exception(); }
@@ -1262,7 +1299,7 @@ public class LifeActivity extends Activity {
             dialog.dismiss();
             connection = connectionIdentity();
             selected = ""; dashboard = new JSONObject(); drafts = new JSONObject();
-            scrollPositions.clear(); busy = false; render(); load();
+            scrollPositions.clear(); refresh.setEnabled(true); busy = false; render(); load();
         }));
         dialog.show();
     }

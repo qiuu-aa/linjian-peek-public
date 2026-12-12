@@ -47,7 +47,7 @@
     </queries>
 
     <application
-        android:label="掌心窗"
+        android:label="@string/app_name"
         android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true"
@@ -145,7 +145,7 @@
 
         <service
             android:name=".MediaNotificationService"
-            android:label="掌心窗媒体状态"
+            android:label="@string/media_name"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
