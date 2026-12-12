@@ -36,6 +36,8 @@ public class PocketActivity extends Activity {
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private UITheme theme;
     private LinearLayout content;
+    private ScrollView scroll;
+    private Bundle scrollPositions = new Bundle();
     private TextView notice, heading;
     private Button refresh;
     private JSONObject dashboard = new JSONObject(), drafts = new JSONObject();
@@ -49,6 +51,9 @@ public class PocketActivity extends Activity {
         if (state != null) {
             selected = state.getString("selected", "");
             page = state.getString("page", "life");
+            showDaily = state.getBoolean("showDaily", false);
+            Bundle positions = state.getBundle("scrollPositions");
+            if (positions != null) scrollPositions = positions;
             try { drafts = new JSONObject(state.getString("drafts", "{}")); } catch (Exception ignored) { }
         }
         buildRoot();
@@ -56,6 +61,9 @@ public class PocketActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        rememberPosition();
+        state.putBundle("scrollPositions", scrollPositions);
+        state.putBoolean("showDaily", showDaily);
         state.putString("selected", selected);
         state.putString("page", page);
         state.putString("drafts", drafts.toString());
@@ -69,7 +77,7 @@ public class PocketActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (!selected.isEmpty()) { selected = ""; render(); } else super.onBackPressed();
+        if (!selected.isEmpty()) { rememberPosition(); selected = ""; render(); restorePosition(); } else super.onBackPressed();
     }
 
     private void buildRoot() {
@@ -91,7 +99,7 @@ public class PocketActivity extends Activity {
         root.addView(text("读过的书，走过的路，偶尔冒出的念头。", 13, false), spacing(10));
         LinearLayout controls = new LinearLayout(this);
         refresh = button("刷新");
-        refresh.setOnClickListener(v -> load());
+        refresh.setOnClickListener(v -> { rememberPosition(); load(); });
         controls.addView(refresh, new LinearLayout.LayoutParams(0, dp(42), 1));
         Button settings = button("设置");
         settings.setOnClickListener(v -> { if (!busy) configure(); });
@@ -100,7 +108,7 @@ public class PocketActivity extends Activity {
         notice = text("", 13, false);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(notice, spacing(10));
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         content = column();
         content.setPadding(0, dp(6), 0, dp(24));
@@ -113,12 +121,20 @@ public class PocketActivity extends Activity {
         for (String[] item : pages) {
             Button tab = button(item[1]);
             tab.setMinHeight(dp(48));
-            tab.setOnClickListener(v -> { page = item[0]; selected = ""; render(); scroll.scrollTo(0, 0); });
+            tab.setOnClickListener(v -> { rememberPosition(); page = item[0]; selected = ""; render(); restorePosition(); });
             navigation.put(item[0], tab);
             nav.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(nav, spacing(8));
         render();
+    }
+
+    private String positionKey() { return selected.isEmpty() ? page : "day:" + selected; }
+    private void rememberPosition() { if (scroll != null) scrollPositions.putInt(positionKey(), scroll.getScrollY()); }
+    private void restorePosition() {
+        String key = positionKey();
+        int y = scrollPositions.getInt(key, 0);
+        scroll.post(() -> { if (!destroyed && key.equals(positionKey())) scroll.scrollTo(0, y); });
     }
 
     private void load() {
@@ -130,7 +146,7 @@ public class PocketActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed) return;
                     dashboard = data; busy = false; refresh.setEnabled(true);
-                    notice.setText(""); render();
+                    notice.setText(""); render(); restorePosition();
                 });
             } catch (Exception error) { showError(error); }
         });
@@ -242,7 +258,7 @@ public class PocketActivity extends Activity {
             int rating = run.optInt("user_rating", 0);
             day.addView(text((rating > 0 ? "你的评价 " + rating + " 星 · " : "") + status(run), 13, false), spacing(7));
             Button open = button("查看当天与留言");
-            open.setOnClickListener(v -> { selected = run.optString("id"); render(); });
+            open.setOnClickListener(v -> { rememberPosition(); selected = run.optString("id"); render(); restorePosition(); });
             day.addView(open, spacing(9)); content.addView(day, spacing(10));
         }
     }
@@ -327,14 +343,15 @@ public class PocketActivity extends Activity {
                 JSONObject detail = request("/api/palm/bookshelf?book_id=" + java.net.URLEncoder.encode(book.optString("id"), "UTF-8"), null);
                 StringBuilder body = new StringBuilder(); JSONArray chapters = book.optJSONArray("chapters");
                 for (int i = 0; chapters != null && i < chapters.length(); i++) {
-                    JSONObject chapter = chapters.optJSONObject(i); if (chapter != null) body.append(chapter.optString("title")).append(" @").append(chapter.optInt("position")).append(chapter.optInt("position") < book.optInt("max_position") ? " 已读范围进入" : " 未读").append("\n");
+                    JSONObject chapter = chapters.optJSONObject(i); if (chapter != null) body.append(chapter.optString("title")).append(chapter.optInt("position") < book.optInt("max_position") ? " · 已读到" : " · 尚未读到").append("\n");
                 }
                 JSONArray sessions = detail.optJSONArray("sessions");
                 for (int i = 0; sessions != null && i < sessions.length(); i++) {
                     JSONObject receipt = sessions.optJSONObject(i); if (receipt == null) continue;
-                    body.append("\n").append(receipt.optString("status")).append(" · ").append(receipt.optInt("start_position")).append("–").append(receipt.optInt("end_position"));
+                    String status = receipt.optString("status");
+                    body.append("\n").append(status.equals("committed") ? "读过的片段" : status.equals("failed") ? "这次未能读到" : "取来的片段 · 尚未确认读过");
                     if (!receipt.isNull("note")) body.append("\n").append(receipt.optString("note"));
-                    if (!receipt.isNull("error")) body.append("\n").append(receipt.optString("error"));
+                    if (!receipt.isNull("error")) body.append("\n这次读取遇到了一点问题，没有计入阅读进度。");
                 }
                 runOnUiThread(() -> { if (!destroyed) new AlertDialog.Builder(this).setTitle(book.optString("title")).setMessage(body.toString()).setPositiveButton("关闭", null).show(); });
             } catch (Exception error) { showError(error); }
@@ -370,21 +387,13 @@ public class PocketActivity extends Activity {
                 }
             }
             LinearLayout detail = column(); detail.setVisibility(View.GONE);
-            if (experience != null && !experience.optString("next_question", "").trim().isEmpty()) {
-                detail.addView(text("留下的问题 · " + experience.optString("next_question"), 14, false), spacing(7));
-            }
-            JSONArray actions = experience == null ? null : experience.optJSONArray("actions");
-            if (actions != null) for (int j = 0; j < actions.length(); j++) {
-                JSONObject action = actions.optJSONObject(j); if (action == null) continue;
-                String result = action.optString("result", "").trim();
-                if (!result.isEmpty()) detail.addView(text(result, 14, false), spacing(8));
-                addLifeSource(detail, action.optString("source_url"));
-            }
-            JSONArray items = entry.optJSONArray("items");
-            if (items != null) for (int j = 0; j < items.length(); j++) {
-                JSONObject item = items.optJSONObject(j); if (item == null) continue;
-                detail.addView(text(item.optString("title") + " · " + item.optString("summary"), 14, false), spacing(8));
-                addLifeSource(detail, item.optString("source_url"));
+            addEpisodeDetails(detail, entry);
+            JSONArray related = entry.optJSONArray("related_episodes");
+            for (int j = 0; related != null && j < related.length(); j++) {
+                JSONObject record = related.optJSONObject(j); if (record == null) continue;
+                String extra = record.optString("activity_note", "").trim();
+                if (!extra.isEmpty() && !extra.equals(note)) detail.addView(text(extra, 14, false), spacing(9));
+                addEpisodeDetails(detail, record);
             }
             if (detail.getChildCount() > 0) {
                 Button expand = button("翻开这段经历  ﹀");
@@ -398,7 +407,8 @@ public class PocketActivity extends Activity {
             }
             content.addView(panel, spacing(11));
         }
-        JSONObject cursor = timeline.optJSONObject("next_cursor");
+        JSONObject life = dashboard.optJSONObject("life");
+        JSONObject cursor = life != null && life.has("next_display_cursor") ? life.optJSONObject("next_display_cursor") : timeline.optJSONObject("next_cursor");
         if (cursor != null) {
             Button more = button("看看更早以前");
             more.setEnabled(!busy);
@@ -407,8 +417,29 @@ public class PocketActivity extends Activity {
         }
     }
 
+    private void addEpisodeDetails(LinearLayout detail, JSONObject entry) {
+        JSONObject experience = entry.optJSONObject("experience");
+        if (experience != null && !experience.optString("next_question", "").trim().isEmpty()) {
+            detail.addView(text("留下的问题 · " + experience.optString("next_question"), 14, false), spacing(7));
+        }
+        JSONArray actions = experience == null ? null : experience.optJSONArray("actions");
+        if (actions != null) for (int j = 0; j < actions.length(); j++) {
+            JSONObject action = actions.optJSONObject(j); if (action == null) continue;
+            String result = action.optString("result", "").trim();
+            if (!result.isEmpty()) detail.addView(text(result, 14, false), spacing(8));
+            addLifeSource(detail, action.optString("source_url"));
+        }
+        JSONArray items = entry.optJSONArray("items");
+        if (items != null) for (int j = 0; j < items.length(); j++) {
+            JSONObject item = items.optJSONObject(j); if (item == null) continue;
+            detail.addView(text(item.optString("title") + " · " + item.optString("summary"), 14, false), spacing(8));
+            addLifeSource(detail, item.optString("source_url"));
+        }
+    }
+
     private void loadOlderTimeline(JSONObject cursor) {
         if (busy) return;
+        rememberPosition();
         busy = true; refresh.setEnabled(false); notice.setText("正在读取更早经历…");
         network.execute(() -> {
             try {
@@ -435,8 +466,9 @@ public class PocketActivity extends Activity {
                             }
                         }
                         life.put("display_episodes", new JSONArray(unique.values()));
+                        if (page.has("next_display_cursor")) life.put("next_display_cursor", page.opt("next_display_cursor"));
                     } catch (Exception ignored) { }
-                    busy = false; refresh.setEnabled(true); notice.setText("更早经历已载入"); render();
+                    busy = false; refresh.setEnabled(true); notice.setText("更早经历已载入"); render(); restorePosition();
                 });
             } catch (Exception error) { showError(error); }
         });
@@ -609,7 +641,7 @@ public class PocketActivity extends Activity {
             String value = input.getText().toString().trim();
             try { URL url = new URL(value); if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null) throw new Exception(); }
             catch (Exception error) { input.setError("请输入有效的 HTTPS 小口袋地址"); return; }
-            settings().edit().putString("admin_url", value).apply(); dialog.dismiss(); selected = ""; dashboard = new JSONObject(); drafts = new JSONObject(); content.removeAllViews(); load();
+            settings().edit().putString("admin_url", value).apply(); dialog.dismiss(); selected = ""; dashboard = new JSONObject(); drafts = new JSONObject(); scrollPositions.clear(); content.removeAllViews(); load();
         }));
         dialog.show();
     }
