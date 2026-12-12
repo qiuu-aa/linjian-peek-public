@@ -110,10 +110,9 @@ public class UITheme {
         return g;
     }
 
-    public GradientDrawable navItem(boolean selected) {
+    public GradientDrawable navItem(int hue) {
         GradientDrawable g = new GradientDrawable();
-        int selectedColor = dark ? blend(cardSoft, primary, 0.22f) : blend(Color.WHITE, primarySoft, 0.72f);
-        g.setColor(selected ? selectedColor : Color.TRANSPARENT);
+        g.setColor(blend(dark ? cardSoft : card, hue, dark ? .26f : .24f));
         g.setCornerRadius(dp(14));
         return g;
     }
@@ -127,7 +126,7 @@ public class UITheme {
         return g;
     }
 
-    private static int blend(int from, int to, float amount) {
+    static int blend(int from, int to, float amount) {
         float x = Math.max(0f, Math.min(1f, amount));
         int a = Math.round(Color.alpha(from) * (1f - x) + Color.alpha(to) * x);
         int r = Math.round(Color.red(from) * (1f - x) + Color.red(to) * x);

@@ -268,7 +268,7 @@ const MCP_TOOLS = [
   { name: "get_guardian_calendar", description: "读取守护日历/纪念日状态。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
   { name: "add_guardian_calendar_event", description: "向手机下发添加或更新守护日历事项的指令。支持阳历/农历、重复、分组、提前提醒。", inputSchema: obj({ title: str(""), date: str(""), calendar: str("solar"), date_type: str(""), repeat: bool(true), repeat_type: str("yearly"), group: str("纪念日"), note: str(""), remind_days_before: num(3), banner_enabled: bool(true), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["title", "date"]) },
   { name: "get_window_whisper", description: "读取陪伴页共同窗语。", inputSchema: obj({}) },
-  { name: "set_window_whisper", description: "更新陪伴页共同窗语。", inputSchema: obj({ content: str(""), author: str("陪伴对象") }, ["content"]) },
+  { name: "set_window_whisper", description: "更新共同窗语，先读版本并传 expected_version；未写过时传 0。冲突后先重读。", inputSchema: obj({ content: str(""), expected_version: {type:"integer",minimum:0}, author: str("陪伴对象") }, ["content"]) },
   { name: "get_companion_actions", description: "读取掌心窗中陪伴对象最近的真实行动记录。", inputSchema: obj({ limit: int(20) }) },
   { name: "get_activity_events", description: "读取掌心窗最近活动记录。", inputSchema: obj({ device_id: str(""), source: str(""), limit: int(50) }) },
   { name: "add_activity_event", description: "手动写入一条掌心窗活动事件。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), source: str("linche"), type: str("activity"), title: str(""), subtitle: str(""), app_name: str(""), package_name: str(""), action: str(""), status: str("completed"), metadata_json: anyObj() }, ["source", "type", "title"]) },
@@ -682,7 +682,10 @@ async function callMcpTool(name, args = {}, env) {
     }
     case "get_guidian_state": return mcpText(await responseJson(await getNestedState(env, fakeUrl(`/api/guidian_state?${qs({ device_id })}`), "guidian_state")));
     case "get_window_whisper": return mcpText(await responseJson(await getCompanionState(env, fakeUrl("/api/companion/state?limit=1"))));
-    case "set_window_whisper": return mcpText(await responseJson(await saveWhisper(env, { content: args.content || "", author: args.author || "陪伴对象" })));
+    case "set_window_whisper": {
+      const saved = await saveWhisper(env, { content: args.content || "", author: args.author || "陪伴对象", expected_version: args.expected_version });
+      return mcpText(await responseJson(saved), !saved.ok);
+    }
     case "get_companion_actions": return mcpText(await responseJson(await getCompanionState(env, fakeUrl(`/api/companion/state?limit=${Number(args.limit || 20)}`))));
     case "get_activity_events": return mcpText(await responseJson(await listActivityEvents(env, fakeUrl(`/api/activity/events?${qs({ device_id: args.device_id || "", source: args.source || "", limit: args.limit || 50 })}`))));
     case "add_activity_event": return mcpText(await responseJson(await saveActivityEvent(env, args || {})));
@@ -1650,17 +1653,26 @@ function safeJson(value) { try { return JSON.parse(value || "{}"); } catch (_) {
 async function getCompanionState(env, url) {
   const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") || 20)));
   const whisperRow = await env.DB.prepare("SELECT value_json FROM companion_state WHERE key='whisper'").first();
-  const whisper = whisperRow ? safeJson(whisperRow.value_json) : { content: "把今天，轻轻收进窗里。", author: "陪伴对象", updated_at: "", version: 1 };
+  const whisper = whisperRow ? safeJson(whisperRow.value_json) : { content: "把今天，轻轻收进窗里。", author: "陪伴对象", updated_at: "", version: 0 };
   const rows = await env.DB.prepare("SELECT * FROM activity_events ORDER BY created_at DESC LIMIT ?").bind(limit).all();
   const actions = (rows.results || []).map(e => ({ id: e.id, at: e.created_at, created_at: e.created_at, kind: e.type, type: e.type, title: e.title, summary: e.subtitle, subtitle: e.subtitle, status: e.status, source: e.source || "linche" }));
   return json({ ok: true, whisper, actions });
 }
 async function saveWhisper(env, data) {
-  const row = await env.DB.prepare("SELECT value_json FROM companion_state WHERE key='whisper'").first();
-  const prev = row ? safeJson(row.value_json) : {};
-  const whisper = { content: clip(data.content, 240), author: clip(data.author || "用户", 24), updated_at: nowIso(), version: Number(prev.version || 0) + 1 };
-  await env.DB.prepare("INSERT OR REPLACE INTO companion_state(key, value_json, updated_at) VALUES('whisper', ?, ?)").bind(JSON.stringify(whisper), whisper.updated_at).run();
-  return json({ ok: true, whisper });
+  const expected = data.expected_version;
+  if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0))
+    return json({ok:false,error:"invalid_version"}, 400);
+  const updated = nowIso();
+  const value = { content: clip(data.content, 240), author: clip(data.author || "用户", 24), updated_at: updated };
+  if (!value.content.trim()) return json({ok:false,error:"empty_whisper"}, 400);
+  // Compare and advance the version in one statement, including the first write.
+  const row = await env.DB.prepare(`INSERT OR REPLACE INTO companion_state(key,value_json,updated_at)
+    SELECT 'whisper',json_set(?, '$.version', v+1),? FROM
+      (SELECT COALESCE((SELECT json_extract(value_json,'$.version') FROM companion_state WHERE key='whisper'),0) AS v)
+    WHERE ? IS NULL OR v=? RETURNING value_json`)
+    .bind(JSON.stringify(value),updated,expected ?? null,expected ?? null).first();
+  if (!row) return json({ok:false,error:"revision_conflict"}, 409);
+  return json({ok:true,whisper:JSON.parse(row.value_json)});
 }
 async function saveCompanionAction(env, data) {
   const event = await upsertActivity(env, { ...data, source: "linche", type: data.type || data.kind || "activity", title: data.title || "完成了一次行动", subtitle: data.summary || data.subtitle || "", status: data.status || "completed" });

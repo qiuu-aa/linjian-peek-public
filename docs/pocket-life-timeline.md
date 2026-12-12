@@ -1,6 +1,8 @@
+> 当前四页一级入口与验收边界见 [生活 App 第二阶段](life-app-stage2.md)。
+
 # 小口袋统一生活时间线
 
-PocketActivity 继续使用原有 Palm URL/Token 和 `/api/palm/dashboard`。新版响应新增 `timeline.entries`，统一显示每日放风、After Hours、临时探索与实际门铃探索/联系。条目包含实际时间、来源、活动、outcome、简短笔记、兴趣和问题，详情可展开实际动作/结果、来源、相关话题卡和已有联系引用。
+LifeActivity 继续使用原有 Palm URL/Token 和 `/api/palm/dashboard`。新版响应新增 `timeline.entries`，统一显示每日放风、After Hours、临时探索与实际门铃探索/联系。条目包含实际时间、来源、活动、outcome、简短笔记、兴趣和问题，详情可展开实际动作/结果、来源、相关话题卡和已有联系引用。
 
 历史 `recent`、`activityCards` 与每日评价接口不变。旧服务器没有 timeline 时仍可读取每日足迹；没有正式 run、但有非正式经历时也能显示时间线。更早记录使用原 Palm 认证访问 `/api/palm/life-timeline` 的稳定 cursor。没有实时心跳，不把 running 标为仍在进行，统一显示“上次活动”及“未收尾（不表示仍在运行）”。
 

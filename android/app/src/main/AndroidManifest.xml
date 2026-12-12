@@ -63,10 +63,7 @@
             android:screenOrientation="portrait"
             android:resizeableActivity="true"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|density|uiMode">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+
         </activity>
 
         <activity
@@ -76,10 +73,15 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
         <activity
-            android:name=".PocketActivity"
-            android:exported="false"
+            android:name=".LifeActivity"
+            android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".TakeoutActivity"
