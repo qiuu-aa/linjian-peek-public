@@ -37,3 +37,9 @@ LIFE_TEST_BUILD=1 bash android/build.sh
 ## 回滚
 
 测试包可直接移除，不影响正式包。正式发布需要另行确认；回退采用同签名兼容构建，不能以卸载清数据作为默认方案。小口袋新表及修订在代码回滚后保留，不执行 DROP 或数据回写。
+
+## 私人离线验收包
+
+设置 LIFE_TEST_BUILD=1 和 LIFE_REVIEW_FILE 指向隔离服务生成的私人 review.json 后运行 android/build.sh。生成独立 dev.linjian.peek.lifetest.review，主界面直接加载只读纪事、心事来源和修订、旅行手记、书架与笔记。验收包移除 INTERNET 权限，外部网页仍由系统浏览器打开。原联网测试包和正式包不带此资源。只在本地构建私人验收包，不在 CI 上传或提交私人 JSON 和 APK。
+
+已验证包内资产和生成文件一致、界面所需的详情键均存在、Launcher 及签名正确。真机排版、字体与交互请用交付包验收。

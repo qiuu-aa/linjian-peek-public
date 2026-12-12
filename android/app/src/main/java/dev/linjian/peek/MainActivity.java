@@ -2517,7 +2517,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkForUpdates(boolean manual) {
-        if (getPackageName().endsWith(".lifetest")) { if (manual) Toast.makeText(this, "生活测试版请使用本轮交付的新测试包更新", Toast.LENGTH_SHORT).show(); return; }
+        if (getPackageName().contains(".lifetest")) { if (manual) Toast.makeText(this, "生活测试版请使用本轮交付的新测试包更新", Toast.LENGTH_SHORT).show(); return; }
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
@@ -2548,7 +2548,7 @@ public class MainActivity extends Activity {
     }
 
     private void downloadLatestApk() {
-        if (getPackageName().endsWith(".lifetest")) return;
+        if (getPackageName().contains(".lifetest")) return;
         if (latestApkUrl.isEmpty()) { Toast.makeText(this, "请先检查更新", Toast.LENGTH_SHORT).show(); return; }
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(latestApkUrl))); }
         catch (Exception e) { Toast.makeText(this, "无法打开下载地址", Toast.LENGTH_SHORT).show(); }

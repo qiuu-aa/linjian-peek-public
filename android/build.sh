@@ -20,6 +20,7 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/apk" "$OUT/compiled_res"
 MANIFEST="$SRC/AndroidManifest.xml"
+ASSETS=()
 APK="$PROJECT/Zhangxinchuang-public-v0.3.9.4.apk"
 if [ "${LIFE_TEST_BUILD:-0}" = "1" ]; then
     MANIFEST="$OUT/AndroidManifest.xml"
@@ -32,6 +33,13 @@ s = s.replace('android:versionName="0.3.9.4"', 'android:versionName="0.4.0-life-
 open(sys.argv[2], 'w').write(s)
 PYTEST
     APK="$PROJECT/Zhangxinchuang-life-test.apk"
+    if [ -n "${LIFE_REVIEW_FILE:-}" ]; then
+        mkdir -p "$OUT/review"
+        cp "$LIFE_REVIEW_FILE" "$OUT/review/review.json"
+        ASSETS=(-A "$OUT/review")
+        sed -i -e 's/peek.lifetest"/peek.lifetest.review"/' -e 's/掌心窗·生活测试/掌心窗·生活验收/' -e '/android.permission.INTERNET/d' "$MANIFEST"
+        APK="$PROJECT/Zhangxinchuang-life-review.apk"
+    fi
 fi
 
 echo "=== Compiling resources ==="
@@ -41,7 +49,7 @@ echo "=== Linking resources ==="
 $BUILD_TOOLS/aapt2 link \
     -o "$OUT/apk/app.unsigned.apk" \
     -I "$PLATFORM" \
-    --manifest "$MANIFEST" \
+    "${ASSETS[@]}" --manifest "$MANIFEST" \
     --custom-package dev.linjian.peek \
     --java "$OUT/gen" \
     --auto-add-overlay \

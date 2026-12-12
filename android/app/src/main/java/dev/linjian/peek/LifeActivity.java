@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 public class LifeActivity extends Activity {
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private UITheme theme;
+    private JSONObject review;
     private String themeName, connection;
     private LinearLayout content;
     private ScrollView scroll;
@@ -56,6 +57,16 @@ public class LifeActivity extends Activity {
             Bundle positions = state.getBundle("scrollPositions");
             if (positions != null) scrollPositions = positions;
             try { drafts = new JSONObject(state.getString("drafts", "{}")); } catch (Exception ignored) { }
+        }
+        if (getPackageName().endsWith(".lifetest.review")) {
+            try (InputStream stream = getAssets().open("review.json")) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096]; int count;
+                while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                review = new JSONObject(bytes.toString("UTF-8"));
+                dashboard = review.getJSONObject("dashboard");
+            } catch (Exception invalid) { finish(); return; }
+            buildRoot(); restorePosition(); return;
         }
         connection = connectionIdentity();
         NowState.start(this);
@@ -117,7 +128,8 @@ public class LifeActivity extends Activity {
         Button settings = button("设置");
         settings.setOnClickListener(v -> { if (!busy) configure(); });
         controls.addView(settings, new LinearLayout.LayoutParams(0, dp(42), 1));
-        root.addView(controls, spacing(12));
+        if (review == null) root.addView(controls, spacing(12));
+        else root.addView(text("离线验收 · 生活纪事节选与独立旅行实验", 13, false), spacing(10));
         notice = text("", 13, false);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(notice, spacing(10));
@@ -200,6 +212,7 @@ public class LifeActivity extends Activity {
         LinearLayout recent = card(); recent.setBackground(theme.hero());
         recent.addView(text(AppPrefs.companionName(this) + "最近", 21, true));
         JSONArray entries = lifeEntries(); JSONObject last = entries == null ? null : entries.optJSONObject(0);
+        if (review != null) last = review.optJSONObject("recent");
         String note = last == null ? "" : last.optString("activity_note", "").trim();
         recent.addView(text(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 16, false), spacing(12));
         if (last != null) recent.addView(text("上次留下足迹 · " + lifeTime(last.optString("occurred_at")), 12, false), spacing(8));
@@ -232,6 +245,19 @@ public class LifeActivity extends Activity {
             String label = kind.equals("interest") ? "兴趣" : kind.equals("belief") ? "现在的理解" : kind.equals("intention") ? "想做的事" : "一个念头";
             panel.addView(text(label + " · " + thread.optString("title"), 17, true));
             panel.addView(text(thread.optString("body"), 15, false), spacing(8));
+            JSONArray sources = thread.optJSONArray("sources");
+            if (sources != null && sources.length() > 0) {
+                Button source = button("翻开相关纪事");
+                source.setOnClickListener(v -> {
+                    StringBuilder notes = new StringBuilder();
+                    for (int j = 0; j < sources.length(); j++) {
+                        JSONObject entry = sources.optJSONObject(j); if (entry == null) continue;
+                        notes.append(lifeTime(entry.optString("occurred_at"))).append("\n").append(entry.optString("activity_note")).append("\n\n");
+                    }
+                    new AlertDialog.Builder(this).setTitle(thread.optString("title")).setMessage(notes.toString()).setPositiveButton("合上", null).show();
+                });
+                panel.addView(source, spacing(8));
+            }
             Button history = button("看看它的来路");
             history.setOnClickListener(v -> loadThreadHistory(thread));
             panel.addView(history, spacing(8)); content.addView(panel, spacing(12));
@@ -290,8 +316,8 @@ public class LifeActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
                     AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(thread.optString("title"))
-                        .setMessage(body.length() == 0 ? "还没有更多记录" : body.toString()).setNegativeButton("合上", null)
-                        .setNeutralButton("整理这件心事", (d, w) -> chooseThreadState(thread));
+                        .setMessage(body.length() == 0 ? "还没有更多记录" : body.toString()).setNegativeButton("合上", null);
+                    if (review == null) dialog.setNeutralButton("整理这件心事", (d, w) -> chooseThreadState(thread));
                     if (!result.isNull("next_revision_offset")) dialog.setPositiveButton("更早的变化", (d, w) -> loadThreadHistory(thread, result.optInt("next_revision_offset")));
                     dialog.show();
                 });
@@ -369,6 +395,21 @@ public class LifeActivity extends Activity {
 
     private void renderDestinations() {
         content.addView(text("想去哪里走走", 19, true), spacing(14));
+        JSONObject life = dashboard.optJSONObject("life");
+        JSONArray trips = life == null ? null : life.optJSONArray("journeys");
+        for (int i = 0; trips != null && i < trips.length(); i++) {
+            JSONObject trip = trips.optJSONObject(i); if (trip == null) continue;
+            LinearLayout panel = card(); panel.setBackground(theme.hero());
+            panel.addView(text("旅行手记 · " + lifeTime(trip.optString("occurred_at")), 14, true));
+            panel.addView(text(trip.optString("activity_note"), 16, false), spacing(9));
+            JSONArray actions = trip.optJSONArray("actions");
+            for (int j = 0; actions != null && j < actions.length(); j++) {
+                JSONObject action = actions.optJSONObject(j);
+                if (action != null && "succeeded".equals(action.optString("status")))
+                    panel.addView(text(action.optString("result"), 13, false), spacing(6));
+            }
+            content.addView(panel, spacing(12));
+        }
         Button toy = button("Cedar Toy · 玩一会儿、去旅行");
         toy.setOnClickListener(v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://toy.cedarstar.org/"))); }
@@ -543,7 +584,7 @@ public class LifeActivity extends Activity {
         if (actions != null) for (int j = 0; j < actions.length(); j++) {
             JSONObject action = actions.optJSONObject(j); if (action == null) continue;
             String result = action.optString("result", "").trim();
-            if (!result.isEmpty()) detail.addView(text(result, 14, false), spacing(8));
+            if (!result.isEmpty() && !result.equals(entry.optString("activity_note"))) detail.addView(text(result, 14, false), spacing(8));
             addLifeSource(detail, action.optString("source_url"));
         }
         JSONArray items = entry.optJSONArray("items");
@@ -687,6 +728,10 @@ public class LifeActivity extends Activity {
     }
 
     private JSONObject request(String path, JSONObject body) throws Exception {
+        if (review != null) {
+            if (body != null) throw new Exception("验收记录仅供翻阅");
+            return review.getJSONObject(path.substring("/api/palm/".length()));
+        }
         String token = AppPrefs.token(this), server = AppPrefs.server(this), base = pocketOrigin();
         if (token.isEmpty() || server.isEmpty()) throw new Exception("请先在掌心窗的连接设置中保存服务器地址和 Token");
         URL serverUrl = new URL(server);
