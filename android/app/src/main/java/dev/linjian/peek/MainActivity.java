@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
     private Button drawerGuidianButton, drawerGuidianSettingsButton, drawerCalendarButton, saveCalendarEventButton;
     private CheckBox remindersEnabled, batteryRuleEnabled, screenRuleEnabled, waterRuleEnabled, restRuleEnabled, cycleEnabled, foregroundPopupEnabled, homeModeEnabled, homeModeForceEnabled, appGateEnabled;
     private CheckBox guidianEnabled, guidianRemoteEnabled, guidianFullscreenEnabled, guidianQuietEnabled, calendarLunarEnabled, calendarRepeatEnabled, calendarBannerEnabled;
-    private Button tabSettings, tabSee, tabControl, tabLife, tabGate, tabDebug;
+    private Button tabSettings;
     private View quickSeeButton, quickGuardButton;
     private View sectionSettings, sectionSee, sectionControl, sectionLife, sectionGate, sectionDebug;
     private View heroCard, bottomNav, topHeader;
@@ -130,6 +130,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!getIntent().hasExtra("life_destination")) {
+            startActivity(new Intent(this, LifeActivity.class)); finish(); return;
+        }
         setContentView(R.layout.activity_main);
         bindViews();
         buildMagazinePages();
@@ -198,16 +201,16 @@ public class MainActivity extends Activity {
         bindDrawer(drawerVersionButton, drawerVersion, "版本、更新与许可");
 
         if (tabSettings != null) tabSettings.setOnClickListener(v -> showTab("settings"));
-        if (tabSee != null) tabSee.setOnClickListener(v -> showTab("see"));
-        if (tabControl != null) tabControl.setOnClickListener(v -> showTab("settings"));
-        if (tabLife != null) tabLife.setOnClickListener(v -> showTab("life"));
-        if (tabGate != null) tabGate.setOnClickListener(v -> showTab("gate"));
-        if (tabDebug != null) tabDebug.setOnClickListener(v -> showTab("settings"));
         if (quickSeeButton != null) quickSeeButton.setOnClickListener(v -> showTab("see"));
         if (quickGuardButton != null) quickGuardButton.setOnClickListener(v -> showTab("gate"));
         CompanionWindowState.recordJourney(this, "打开掌心窗", "回到今天的窗边");
         String destination = getIntent().getStringExtra("life_destination");
         showTab(destination != null && java.util.Arrays.asList("life", "see", "gate", "settings").contains(destination) ? destination : "life");
+        if (bottomNav instanceof LinearLayout) {
+            LinearLayout navigation = (LinearLayout) bottomNav; navigation.removeAllViews();
+            Button backToLife = new Button(this); backToLife.setText("‹ 返回生活");
+            backToLife.setOnClickListener(v -> finish()); navigation.addView(backToLife);
+        }
         applyBottomNavigationInsets();
         playOpeningWindowAnimation();
         checkForUpdates(false);
@@ -226,7 +229,7 @@ public class MainActivity extends Activity {
         drawerGuidianButton = findViewById(R.id.drawerGuidianButton); drawerGuidianSettingsButton = findViewById(R.id.drawerGuidianSettingsButton); drawerCalendarButton = findViewById(R.id.drawerCalendarButton); saveCalendarEventButton = findViewById(R.id.saveCalendarEventButton);
         remindersEnabled = findViewById(R.id.remindersEnabled); batteryRuleEnabled = findViewById(R.id.batteryRuleEnabled); screenRuleEnabled = findViewById(R.id.screenRuleEnabled); waterRuleEnabled = findViewById(R.id.waterRuleEnabled); restRuleEnabled = findViewById(R.id.restRuleEnabled); cycleEnabled = findViewById(R.id.cycleEnabled); foregroundPopupEnabled = findViewById(R.id.foregroundPopupEnabled); homeModeEnabled = findViewById(R.id.homeModeEnabled); homeModeForceEnabled = findViewById(R.id.homeModeForceEnabled); appGateEnabled = findViewById(R.id.appGateEnabled);
         guidianEnabled = findViewById(R.id.guidianEnabled); guidianRemoteEnabled = findViewById(R.id.guidianRemoteEnabled); guidianFullscreenEnabled = findViewById(R.id.guidianFullscreenEnabled); guidianQuietEnabled = findViewById(R.id.guidianQuietEnabled); calendarLunarEnabled = findViewById(R.id.calendarLunarEnabled); calendarRepeatEnabled = findViewById(R.id.calendarRepeatEnabled); calendarBannerEnabled = findViewById(R.id.calendarBannerEnabled);
-        tabSettings = findViewById(R.id.tabSettings); tabSee = findViewById(R.id.tabSee); tabControl = findViewById(R.id.tabControl); tabLife = findViewById(R.id.tabLife); tabGate = findViewById(R.id.tabGate); tabDebug = findViewById(R.id.tabDebug); quickSeeButton = findViewById(R.id.quickSeeButton); quickGuardButton = findViewById(R.id.quickGuardButton);
+        tabSettings = findViewById(R.id.tabSettings); quickSeeButton = findViewById(R.id.quickSeeButton); quickGuardButton = findViewById(R.id.quickGuardButton);
         sectionSettings = findViewById(R.id.sectionSettings); sectionSee = findViewById(R.id.sectionSee); sectionControl = findViewById(R.id.sectionControl); sectionLife = findViewById(R.id.sectionLife); sectionGate = findViewById(R.id.sectionGate); sectionDebug = findViewById(R.id.sectionDebug);
         heroCard = findViewById(R.id.heroCard); bottomNav = findViewById(R.id.bottomNav);
         drawerTheme = findViewById(R.id.drawerTheme); drawerNowState = findViewById(R.id.drawerNowState); drawerConnection = findViewById(R.id.drawerConnection); drawerPermission = findViewById(R.id.drawerPermission); drawerControlTest = findViewById(R.id.drawerControlTest); drawerKnownApps = findViewById(R.id.drawerKnownApps); drawerHomeMode = findViewById(R.id.drawerHomeMode); drawerGateAdd = findViewById(R.id.drawerGateAdd); drawerReminder = findViewById(R.id.drawerReminder); drawerCycle = findViewById(R.id.drawerCycle); drawerDebug = findViewById(R.id.drawerDebug); drawerAppGate = findViewById(R.id.drawerAppGate); drawerWeather = findViewById(R.id.drawerWeather); drawerVersion = findViewById(R.id.drawerVersion);
@@ -598,15 +601,12 @@ public class MainActivity extends Activity {
 
         root.addView(sectionHeading("更多陪伴"), marginBottom(8));
         root.addView(actionSettingBlock("TA 的日记", "把今天看见的你，轻轻写下来。", R.drawable.ic_heart_wave, this::showDiaryHomePage), marginBottom(7));
-        root.addView(actionSettingBlock(AppPrefs.companionName(this) + "的小口袋", "翻翻书架、笔记与最近的生活足迹", R.drawable.ic_heart_wave, this::openPocketDashboard), marginBottom(7));
         root.addView(guardSettingBlock("归电", "很久没回来时，" + AppPrefs.companionName(this) + "来敲门", R.drawable.ic_clock, drawerGuidian), marginBottom(7));
         root.addView(actionSettingBlock("看见", "查看屏幕并回应此刻", R.drawable.ic_eye, this::testScreenshot), marginBottom(10));
         return root;
     }
 
-    private void openPocketDashboard() {
-        startActivity(new Intent(this, PocketActivity.class));
-    }
+
 
     private void showCompanionHomePage() {
         removeDiaryDateDrawerImmediately();
@@ -1970,7 +1970,6 @@ public class MainActivity extends Activity {
         currentTab = tab;
         setVisible(sectionLife, "life".equals(tab)); setVisible(sectionSee, "see".equals(tab)); setVisible(sectionGate, "gate".equals(tab)); setVisible(sectionSettings, "settings".equals(tab));
         setVisible(sectionControl, false); setVisible(sectionDebug, false);
-        setTabSelected(tabLife, "life".equals(tab)); setTabSelected(tabSee, "see".equals(tab)); setTabSelected(tabGate, "gate".equals(tab)); setTabSelected(tabSettings, "settings".equals(tab));
         updateHeader(tab);
         applyVisualTheme();
         View active = "life".equals(tab) ? sectionLife : ("see".equals(tab) ? sectionSee : ("gate".equals(tab) ? sectionGate : sectionSettings));
@@ -1999,31 +1998,6 @@ public class MainActivity extends Activity {
     }
     private String greeting() { int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return h < 5 ? "夜深了" : (h < 11 ? "早上好" : (h < 14 ? "午安" : (h < 18 ? "下午好" : (h < 23 ? "晚上好" : "夜深了")))); }
     private void setVisible(View v, boolean visible) { if (v != null) v.setVisibility(visible ? View.VISIBLE : View.GONE); }
-    private void setTabSelected(Button b, boolean selected) {
-        if (b == null) return;
-        UITheme t = UITheme.current(this);
-        b.setTextColor(selected ? t.primary : t.subtext);
-        b.setAlpha(selected ? 1f : .56f);
-        b.setBackground(navTabBackground(t, selected));
-        b.setTextSize(9);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setAllCaps(false);
-        b.setMinHeight(dp(52));
-        b.setPadding(dp(6), dp(4), dp(6), dp(3));
-        b.setGravity(Gravity.CENTER);
-        tintCompoundDrawables(b, selected ? t.primary : t.subtext);
-        Drawable top = b.getCompoundDrawables()[1];
-        if (top != null) top.setBounds(0, 0, dp(22), dp(22));
-        b.setCompoundDrawablePadding(dp(1));
-    }
-
-    private Drawable navTabBackground(UITheme t, boolean selected) {
-        if (!selected || Build.VERSION.SDK_INT < 23) return colorDrawable(Color.TRANSPARENT);
-        Drawable island = t.navIconIsland();
-        android.graphics.drawable.InsetDrawable inset = new android.graphics.drawable.InsetDrawable(island, dp(24), dp(2), dp(24), dp(20));
-        return new LayerDrawable(new Drawable[]{inset});
-    }
-
     private GradientDrawable colorDrawable(int color) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
@@ -2089,10 +2063,6 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(flags);
         }
         styleTree(root, t, false);
-        setTabSelected(tabLife, "life".equals(currentTab));
-        setTabSelected(tabSee, "see".equals(currentTab));
-        setTabSelected(tabGate, "gate".equals(currentTab));
-        setTabSelected(tabSettings, "settings".equals(currentTab));
         styleThemeButton(themeCreamButton, t, "奶油绿"); styleThemeButton(themeBlueButton, t, "雾蓝白"); styleThemeButton(themePeachButton, t, "白桃粉"); styleThemeButton(themeNightButton, t, "夜航黑"); styleThemeButton(themeMintButton, t, "薄荷透明"); styleThemeButton(themePurpleButton, t, "星云紫");
         styleGuidianThemeButton(guidianThemeDuskButton, t, "粉色"); styleGuidianThemeButton(guidianThemeCloudButton, t, "白色"); styleGuidianThemeButton(guidianThemeBerryButton, t, "黑色");
         if (bottomNav != null) { bottomNav.setBackground(t.navBar()); bottomNav.setElevation(dp(.8f)); }
@@ -2300,9 +2270,9 @@ public class MainActivity extends Activity {
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    @Override protected void onResume() { super.onResume(); serviceRunning = CompanionService.isRunning(); updateUI(); if (recentlyOpenedAccessibilitySettings()) scheduleAccessibilityFollowupChecks(); uiHandler.removeCallbacks(refreshTick); uiHandler.post(refreshTick); }
-    @Override protected void onPause() { saveConnectionSettingsOnly(true); uiHandler.removeCallbacks(refreshTick); super.onPause(); }
-    @Override protected void onStop() { saveConnectionSettingsOnly(true); super.onStop(); }
+    @Override protected void onResume() { super.onResume(); if (isFinishing()) return; serviceRunning = CompanionService.isRunning(); updateUI(); if (recentlyOpenedAccessibilitySettings()) scheduleAccessibilityFollowupChecks(); uiHandler.removeCallbacks(refreshTick); uiHandler.post(refreshTick); }
+    @Override protected void onPause() { if (topHeader != null) saveConnectionSettingsOnly(true); uiHandler.removeCallbacks(refreshTick); super.onPause(); }
+    @Override protected void onStop() { if (topHeader != null) saveConnectionSettingsOnly(true); super.onStop(); }
 
     @Override public void onBackPressed() {
         if (diaryDateDrawerOverlay != null) { closeDiaryDateDrawer(null); return; }
@@ -2547,6 +2517,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkForUpdates(boolean manual) {
+        if (getPackageName().endsWith(".lifetest")) { if (manual) Toast.makeText(this, "生活测试版请使用本轮交付的新测试包更新", Toast.LENGTH_SHORT).show(); return; }
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
@@ -2577,6 +2548,7 @@ public class MainActivity extends Activity {
     }
 
     private void downloadLatestApk() {
+        if (getPackageName().endsWith(".lifetest")) return;
         if (latestApkUrl.isEmpty()) { Toast.makeText(this, "请先检查更新", Toast.LENGTH_SHORT).show(); return; }
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(latestApkUrl))); }
         catch (Exception e) { Toast.makeText(this, "无法打开下载地址", Toast.LENGTH_SHORT).show(); }

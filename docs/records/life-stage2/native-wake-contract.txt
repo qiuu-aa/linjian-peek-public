@@ -1,0 +1,1 @@
+PASS: Pocket dispatch -> actual Palm durable outbox -> simulated signed callback receiver -> single claim -> rest result -> settlement. No contact or daily quota. Official ChatGPT wake remains unverified.

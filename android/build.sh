@@ -19,6 +19,20 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/apk" "$OUT/compiled_res"
+MANIFEST="$SRC/AndroidManifest.xml"
+APK="$PROJECT/Zhangxinchuang-public-v0.3.9.4.apk"
+if [ "${LIFE_TEST_BUILD:-0}" = "1" ]; then
+    MANIFEST="$OUT/AndroidManifest.xml"
+    python3 - "$SRC/AndroidManifest.xml" "$MANIFEST" <<'PYTEST'
+import sys
+s = open(sys.argv[1]).read().replace('package="dev.linjian.peek"', 'package="dev.linjian.peek.lifetest"')
+s = s.replace('android:name=".', 'android:name="dev.linjian.peek.')
+s = s.replace('android:label="掌心窗"', 'android:label="掌心窗·生活测试"')
+s = s.replace('android:versionName="0.3.9.4"', 'android:versionName="0.4.0-life-test"')
+open(sys.argv[2], 'w').write(s)
+PYTEST
+    APK="$PROJECT/Zhangxinchuang-life-test.apk"
+fi
 
 echo "=== Compiling resources ==="
 $BUILD_TOOLS/aapt2 compile --dir "$SRC/res" -o "$OUT/compiled_res/"
@@ -27,7 +41,8 @@ echo "=== Linking resources ==="
 $BUILD_TOOLS/aapt2 link \
     -o "$OUT/apk/app.unsigned.apk" \
     -I "$PLATFORM" \
-    --manifest "$SRC/AndroidManifest.xml" \
+    --manifest "$MANIFEST" \
+    --custom-package dev.linjian.peek \
     --java "$OUT/gen" \
     --auto-add-overlay \
     -R "$OUT/compiled_res"/*.flat
@@ -65,15 +80,15 @@ $BUILD_TOOLS/apksigner sign \
     --ks-pass pass:"$PUBLIC_KS_PASSWORD" \
     --key-pass pass:"$PUBLIC_KS_PASSWORD" \
     --ks-key-alias zhangxinchuang-public \
-    --out "$PROJECT/Zhangxinchuang-public-v0.3.9.4.apk" \
+    --out "$APK" \
     app.aligned.apk
 
 echo "=== Verifying fixed public signature ==="
-VERIFY_OUTPUT=$($BUILD_TOOLS/apksigner verify --verbose --print-certs "$PROJECT/Zhangxinchuang-public-v0.3.9.4.apk")
+VERIFY_OUTPUT=$($BUILD_TOOLS/apksigner verify --verbose --print-certs "$APK")
 echo "$VERIFY_OUTPUT"
 echo "$VERIFY_OUTPUT" | grep -qi "aea75c9b2b5f5c42d56b72d4a69a79a38e1c57f27db021017be8656bc8f002fb"
 
 echo ""
 echo "=== Done ==="
-echo "APK: $PROJECT/Zhangxinchuang-public-v0.3.9.4.apk"
-ls -lh "$PROJECT/Zhangxinchuang-public-v0.3.9.4.apk"
+echo "APK: $APK"
+ls -lh "$APK"
