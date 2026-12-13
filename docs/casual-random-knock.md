@@ -14,7 +14,7 @@
 
 事件 `type=casual_random_candidate`、`action=casual_random_knock` 沿用 `POST /api/activity/events` 和现有鉴权，经掌心窗后端筛选、去重后走原生 MCP Events。队列保留计划、实际发生时间和有效期，Chat 可把它当作一次自然搭话的机会。
 
-这是根据手机活动产生的候选，与服务端每小时 20% 抽签、每日保底及小口袋正式放风各自独立。
+手机随机候选与小时抽签独立产生，普通聊天发送共用 150 分钟冷却。小口袋正式放风独立领取。
 
 ## 部署验收
 

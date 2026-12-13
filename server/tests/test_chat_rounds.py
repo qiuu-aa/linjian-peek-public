@@ -1,3 +1,4 @@
+import time
 import http.server
 import json
 import os
@@ -22,9 +23,6 @@ class ChatRoundTests(unittest.TestCase):
         self.now=datetime(2026,12,8,1,47,tzinfo=TZ).timestamp()
         self.commands=[]
         self.d=Doorbell(self.store,self.commands.append,clock=lambda:self.now,draw=lambda:999999)
-        # Prior queued daily floor, so each test can focus on real-time decisions.
-        self.store.query("INSERT INTO peeper_chat_messages(event_id,command_id,message,reason,created_at,status) VALUES('prior','prior','fixture','daily_minimum',?,'queued')",(int(self.now)-60,))
-
     def tearDown(self):self.tmp.cleanup()
 
     def phone(self,stage=2,expiry=900):
@@ -140,12 +138,70 @@ class ChatRoundTests(unittest.TestCase):
         self.assertEqual(self.store.query("SELECT count FROM peeper_chat_faults WHERE key='execution'")[0]['count'],1)
 
 
+    def test_cross_source_reservation_and_exceptions(self):
+        def candidate(kind):
+            event=self.phone(expiry=20000)
+            self.store.query("UPDATE doorbell_events SET event_type=? WHERE event_id=?",(kind,event))
+            return event
+        hour=self.d.free('hour:sample','hourly_random',int(self.now),int(self.now)+3600)
+        casual=candidate('casual_random_candidate')
+        r=self.d.begin()
+        lease=r['lease_token']
+        other=Doorbell(Store(self.store.path), self.commands.append, clock=lambda:self.now)
+        with ThreadPoolExecutor(2) as pool:
+            results=list(pool.map(lambda x:x[0].send(x[1],lease,'fixture','morning'),[(self.d,hour),(other,casual)]))
+        self.assertEqual(sum(x['notification_queued'] for x in results),1)
+        self.assertEqual(len(self.commands),1)
+        blocked=casual if results[0]['notification_queued'] else hour
+        retry=self.d.send(blocked,lease,'retry')
+        self.assertTrue(retry['duplicate'])
+        self.assertEqual(retry['reason'],'free_chat_cooldown')
+        self.assertTrue(self.complete(r)['business_success'])
+        for kind,reason in [('morning_return_candidate','morning'),('late_night_active_candidate','other'),('meal_window_candidate','timely')]:
+            e=candidate(kind)
+            r=self.d.begin()
+            self.assertTrue(self.d.send(e,r['lease_token'],'fixture',reason)['notification_queued'])
+            self.assertTrue(self.complete(r)['business_success'])
+
+    def test_midnight_and_activity_share_boundary(self):
+        self.now=datetime(2026,12,8,23,55,tzinfo=TZ).timestamp()
+        def share(key):
+            a=self.d.rpc('chat_doorbell_activity',{'run_id':key})
+            return self.d.send(a['event_id'],a['lease_token'],'fixture')
+        self.assertTrue(share('first')['notification_queued'])
+        self.now+=8999
+        self.assertEqual(share('second')['reason'],'free_chat_cooldown')
+        self.now+=1
+        self.assertTrue(share('third')['notification_queued'])
+        self.assertEqual(len(self.commands),2)
+
+    def test_legacy_chat_and_unknown_queue_result_prevent_another_attempt(self):
+        self.store.query("INSERT INTO peeper_chat_messages(event_id,command_id,message,reason,created_at,status) VALUES('prior','prior','fixture','hourly_random',?,'queued')",(int(self.now)-60,))
+        def attempt(key):
+            a=self.d.rpc('chat_doorbell_activity',{'run_id':key})
+            return self.d.send(a['event_id'],a['lease_token'],'fixture')
+        self.assertEqual(attempt('blocked')['reason'],'free_chat_cooldown')
+        self.d.phone_report('prior',False,'failed')
+        with patch.object(self.d,'queue_command',side_effect=OSError('lost response')):
+            with self.assertRaises(OSError):
+                attempt('unknown')
+        self.assertEqual(attempt('blocked-again')['reason'],'free_chat_cooldown')
+        self.assertFalse(self.commands)
+
+    def test_pending_old_floor_settles_without_contact(self):
+        e=self.d.free('daily:old','daily_minimum',int(self.now),int(self.now)+900)
+        r=self.d.begin()
+        self.assertEqual(self.d.send(e,r['lease_token'],'fixture')['reason'],'daily_disabled')
+        self.assertTrue(self.complete(r)['business_success'])
+        self.assertFalse(self.commands)
+
 class HTTPCompletionTests(unittest.TestCase):
     def test_business_failure_and_duplicate_success_never_reset_process_storage_faults(self):
         from server import linjian_server
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ,{'LINJIAN_DATA_DIR':directory,'LINJIAN_TOKEN':'isolated-round-token','MCP_EVENTS_ENABLED':'false'}):
             state=linjian_server.State();store=Store(str(Path(directory)/'queue.sqlite'));store.migrate()
             state.chat_doorbell=Doorbell(store,state.queue_chat_notification,draw=lambda:999999)
+            state.chat_doorbell.free("hour:fixture","hourly_random",int(time.time()),int(time.time())+900)
             state.chat_doorbell_storage_failures=2
             handler=type('RoundHandler',(linjian_server.Handler,),{'state':state,'log_message':lambda *_:None})
             server=http.server.ThreadingHTTPServer(('127.0.0.1',0),handler);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
