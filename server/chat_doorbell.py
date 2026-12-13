@@ -7,6 +7,15 @@ import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+if __package__:
+    from .event_policy import IMPORTANT_PHONE_TYPES
+else:
+    from event_policy import IMPORTANT_PHONE_TYPES
+
+CHAT_INTERVAL = 150 * 60
+TIMELY_CANDIDATES = {'meal_window_candidate', 'long_app_session_candidate',
+                     'shopping_or_takeout_candidate', 'travel_candidate', 'metric_threshold_candidate'}
+
 TZ = ZoneInfo('Asia/Shanghai')
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS peeper_free_draws (slot TEXT PRIMARY KEY,day TEXT NOT NULL,roll INTEGER NOT NULL,selected INTEGER NOT NULL)",
@@ -24,7 +33,7 @@ class Doorbell:
     def free(self, key, reason, now, expiry):
         event_id = 'free:' + key
         payload = json.dumps({'id': event_id, 'device_id': self.device, 'source': 'free_message',
-                              'type': 'free_message', 'action': reason, 'required': True}, ensure_ascii=False)
+                              'type': 'free_message', 'action': reason, 'required': False}, ensure_ascii=False)
         self.store.query("""INSERT INTO doorbell_events
           (channel_id,message_ts,slack_event_id,event_id,event_type,action,occurred_at,expires_at,is_test,source_transport,device_id,payload_json)
           VALUES(?,?,?,?,?,?,?,?,0,'free',?,?) ON CONFLICT DO NOTHING""",
@@ -39,10 +48,6 @@ class Doorbell:
         if local < slot_time: slot_time -= timedelta(hours=1)
         day = local.date().isoformat()
         end = int((local.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)).timestamp())
-        # A new deployment or a delayed task catches up today's daily floor.
-        sent = self.store.query("SELECT event_id FROM peeper_chat_messages WHERE created_at>=? AND reason IN ('daily_minimum','hourly_random','free_activity') AND status IN ('queued','delivered') LIMIT 1",
-                                (int(local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()),))
-        if not sent: self.free('daily:'+day,'daily_minimum',now,end)
         if slot_time.date() != local.date(): return
         slot = slot_time.strftime('%Y-%m-%dT%H')
         selected = self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?', (slot,))
@@ -87,19 +92,54 @@ class Doorbell:
                 'completion_requires_settlement':True,'complete_args':{'lease_token':lease},
                 'activity_opportunities':self.store.query("SELECT event_id,payload_json,occurred_at,expires_at FROM doorbell_events WHERE source_transport='autonomy' AND status='pending' AND expires_at>? ORDER BY occurred_at LIMIT 10", (now,))}
 
-    def send(self, event_id, lease, message):
+    def contact_kind(self, event, requested, now):
+        # Never grant a reminder exception solely on a caller-supplied label.
+        kind = event['event_type']
+        if event['source_transport'] == 'free' or kind == 'casual_random_candidate':
+            return 'free_chat'
+        if kind == 'late_night_active_candidate' or kind in IMPORTANT_PHONE_TYPES:
+            return 'other' if requested != 'free_chat' else 'free_chat'
+        if kind == 'morning_return_candidate' and requested != 'free_chat':
+            return 'morning'
+        if kind == 'app_open' and requested == 'morning' and 6 <= datetime.fromtimestamp(now,TZ).hour < 12:
+            return 'morning'
+        if kind in TIMELY_CANDIDATES and requested == 'timely':
+            return 'other'
+        return 'free_chat'
+
+    def send(self, event_id, lease, message, reason_type=None):
         if not isinstance(message,str) or not message.strip() or len(message)>4000: raise ValueError('Message required, maximum 4000 characters')
         now=int(self.clock()); command_id=str(uuid.uuid4())
         self.decision(event_id,lease,'send','received',now,is_call=True)
-        inserted=self.store.batch([
+        events = self.store.query('SELECT * FROM doorbell_events WHERE event_id=?',(event_id,))
+        kind = self.contact_kind(events[0],reason_type,now) if events else 'free_chat'
+        # D1 batch is transactional. Reserve before the external queue call so two
+        # different leases cannot both observe an empty interval.
+        blocked, _, inserted = self.store.batch([
+          ("""UPDATE doorbell_events SET status='silent',completed_at=?,
+            outcome=CASE WHEN action='daily_minimum' THEN 'daily_disabled' ELSE 'free_chat_cooldown' END
+            WHERE event_id=? AND lease_token=? AND lease_until>? AND expires_at>? AND status='processing'
+              AND notification_attempted_at IS NULL AND is_test=0 AND COALESCE(source_transport,'')!='autonomy'
+              AND (action='daily_minimum' OR (?='free_chat' AND EXISTS (
+                SELECT 1 FROM peeper_chat_messages WHERE created_at>?
+                  AND reason IN ('free_chat','hourly_random','daily_minimum','free_activity')
+                  AND status IN ('sending','queued','delivered','uncertain'))))
+            RETURNING outcome""",(now,event_id,lease,now,now,kind,now-CHAT_INTERVAL)),
           ("""UPDATE doorbell_events SET status='sending',notification_attempted_at=? WHERE event_id=? AND lease_token=? AND lease_until>? AND status='processing' AND is_test=0 AND COALESCE(source_transport,'')!='autonomy' AND expires_at>? AND notification_attempted_at IS NULL RETURNING event_id""",(now,event_id,lease,now,now)),
           ("""INSERT INTO peeper_chat_messages(event_id,command_id,message,reason,created_at,status)
-            SELECT event_id,?,?,CASE WHEN source_transport='free' THEN action ELSE 'event' END,?,'sending' FROM doorbell_events
-            WHERE event_id=? AND lease_token=? AND status='sending' AND COALESCE(source_transport,'')!='autonomy' ON CONFLICT DO NOTHING RETURNING *""",(command_id,message,now,event_id,lease)),
-        ])[1]
+            SELECT event_id,?,?,?,?,'sending' FROM doorbell_events
+            WHERE event_id=? AND lease_token=? AND status='sending' AND COALESCE(source_transport,'')!='autonomy' ON CONFLICT DO NOTHING RETURNING *""",(command_id,message,kind,now,event_id,lease)),
+        ])
+        if blocked:
+            reason = blocked[0]['outcome']
+            self.decision(event_id,lease,'send',reason,now,'silent')
+            return {'ok':True,'settled':True,'notification_queued':False,'reason':reason}
         if not inserted:
             existing=self.store.query('SELECT * FROM peeper_chat_messages WHERE event_id=?',(event_id,))
             event=self.store.query('SELECT * FROM doorbell_events WHERE event_id=?',(event_id,))
+            if (event and event[0]['lease_token']==lease and event[0]['status']=='silent'
+                    and event[0]['outcome'] in ('daily_disabled','free_chat_cooldown')):
+                return {'ok':True,'settled':True,'duplicate':True,'notification_queued':False,'reason':event[0]['outcome']}
             if existing and event and event[0]['lease_token']==lease and existing[0]['status'] in ('queued','delivered'):
                 self.decision(event_id,lease,'send','already_queued',now,'sent')
                 return {'ok':True,'duplicate':True,'message':existing[0]['message'],'notification_queued':False,'queue_confirmed':True,'contact_key':'peeper-doorbell:'+event_id}
@@ -121,12 +161,12 @@ class Doorbell:
         self.store.batch([("UPDATE peeper_chat_messages SET status='queued' WHERE event_id=? AND status='sending'",(event_id,)),
           ("UPDATE doorbell_events SET status='sent',completed_at=?,outcome='notification_queued' WHERE event_id=? AND lease_token=?",(now,event_id,lease))])
         self.decision(event_id,lease,'send','notification_queued',now,'sent')
-        return {'ok':True,'notification_queued':True,'command_id':command_id,'message':message,'contact_key':'peeper-doorbell:'+event_id,'reason_type':('free_activity' if inserted[0]['reason']=='free_activity' else 'free_chat') if event_id.startswith('free:') else 'other','quiet_supported':False}
+        return {'ok':True,'notification_queued':True,'command_id':command_id,'message':message,'contact_key':'peeper-doorbell:'+event_id,'reason_type':kind,'quiet_supported':False}
 
     def silent(self, event_id, lease, reason):
         now=int(self.clock())
         self.decision(event_id,lease,'silent','received',now,is_call=True)
-        rows=self.store.query("UPDATE doorbell_events SET status='silent',completed_at=?,outcome=? WHERE event_id=? AND lease_token=? AND lease_until>? AND expires_at>? AND status='processing' AND notification_attempted_at IS NULL AND COALESCE(source_transport,'')!='autonomy' AND (COALESCE(source_transport,'')!='free' OR is_test=1) RETURNING event_id",(now,str(reason)[:250],event_id,lease,now,now))
+        rows=self.store.query("UPDATE doorbell_events SET status='silent',completed_at=?,outcome=? WHERE event_id=? AND lease_token=? AND lease_until>? AND expires_at>? AND status='processing' AND notification_attempted_at IS NULL AND COALESCE(source_transport,'')!='autonomy' RETURNING event_id",(now,str(reason)[:250],event_id,lease,now,now))
         if rows:
             self.decision(event_id,lease,'silent','silent',now,'silent')
             return {'ok':True,'settled':True,'duplicate':False}
@@ -135,7 +175,6 @@ class Doorbell:
             self.decision(event_id,lease,'silent','already_silent',now,'silent')
             return {'ok':True,'settled':True,'duplicate':True}
         code=self.rejection(event_id,lease,now)
-        if event and event[0]['source_transport']=='free' and not event[0]['is_test'] and code=='event_not_processing':code='required_free_message'
         self.decision(event_id,lease,'silent',code,now)
         return {'ok':False,'settled':False,'business_success':False,'error_code':code,'request_received':True}
 
@@ -233,7 +272,7 @@ class Doorbell:
 
     def rpc(self, action, data):
         if action=='chat_doorbell_begin': return self.begin()
-        if action=='chat_doorbell_send': return self.send(data['event_id'],data['lease_token'],data['message'])
+        if action=='chat_doorbell_send': return self.send(data['event_id'],data['lease_token'],data['message'],data.get('reason_type'))
         if action=='chat_doorbell_silent': return self.silent(data['event_id'],data['lease_token'],data.get('reason','silent'))
         if action=='chat_doorbell_fault': return self.fault(data.get('lease_token'))
         if action=='chat_doorbell_complete': return self.complete(data.get('lease_token'))
