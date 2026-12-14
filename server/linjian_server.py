@@ -13,6 +13,7 @@ import calendar
 import hmac
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -608,6 +609,34 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"ok": False, "error": "content_required"}); return
             whisper = self.state.update_whisper(content, data.get("author") or "用户")
             self._json(200, {"ok": True, "whisper": whisper}); return
+        if path == "/api/companion/chronicle-messages":
+            # This private view is read-only. Never list arbitrary outbox messages.
+            supplied = self.headers.get("X-Auth-Token", "")
+            if not self.state.token or not hmac.compare_digest(supplied.encode(), self.state.token.encode()):
+                self._json(403, {"ok": False, "error": ERR_BAD_TOKEN}); return
+            size = self.headers.get("Content-Length", "")
+            if not size.isascii() or not size.isdecimal() or len(size) > 4 or int(size) > 8192:
+                self._json(400, {"ok": False, "error": "invalid_references"}); return
+            data = self._read_json()
+            refs = data.get("references") if isinstance(data, dict) else None
+            if not isinstance(refs, list) or len(refs) > 25 or any(
+                not isinstance(ref, dict) or not isinstance(ref.get("command_id"), str)
+                or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", ref["command_id"])
+                or not isinstance(ref.get("contact_key"), str) or len(ref["contact_key"]) > 220
+                or not ref["contact_key"].startswith("peeper-doorbell:")
+                for ref in refs
+            ):
+                self._json(400, {"ok": False, "error": "invalid_references"}); return
+            bell = self.state.chat_doorbell
+            try:
+                rows = bell.store.query("""SELECT DISTINCT m.command_id,m.message,m.reason FROM peeper_chat_messages m
+    JOIN doorbell_events e ON e.event_id=m.event_id
+    JOIN json_each(?) r ON m.command_id=json_extract(r.value,'$.command_id')
+      AND ('peeper-doorbell:' || e.event_id)=json_extract(r.value,'$.contact_key')
+    WHERE e.device_id=? AND e.is_test=0 AND m.status='delivered' """, (json.dumps(refs), bell.device)) if bell and refs else []
+            except Exception:
+                self._json(503, {"ok": False, "error": "chronicle_unavailable"}); return
+            self._json(200, {"ok": True, "messages": rows}); return
         if path == "/api/companion/action":
             if not self._require_token(): return
             entry = self.state.record_companion_action(self._read_json())
