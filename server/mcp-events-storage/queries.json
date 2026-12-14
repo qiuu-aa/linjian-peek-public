@@ -43,6 +43,7 @@
   "SELECT * FROM peeper_event_subscriptions WHERE id=? AND owner=? AND active=1 AND expires_at>?",
   "SELECT * FROM peeper_event_subscriptions WHERE owner=? AND active=1 AND expires_at>?",
   "SELECT * FROM peeper_free_draws ORDER BY slot DESC LIMIT 5",
+  "SELECT DISTINCT m.command_id,m.message,m.reason FROM peeper_chat_messages m JOIN doorbell_events e ON e.event_id=m.event_id JOIN json_each(?) r ON m.command_id=json_extract(r.value,'$.command_id') AND ('peeper-doorbell:' || e.event_id)=json_extract(r.value,'$.contact_key') WHERE e.device_id=? AND e.is_test=0 AND m.status='delivered'",
   "SELECT MIN(deadline) AS deadline FROM ( SELECT CASE WHEN d.lease_until>? THEN d.lease_until ELSE d.next_at END AS deadline FROM peeper_event_deliveries d JOIN peeper_event_subscriptions s ON s.id=d.subscription_id WHERE d.status='pending' AND s.active=1 AND s.owner=? UNION ALL SELECT expires_at FROM peeper_event_subscriptions WHERE active=1 AND owner=?)",
   "SELECT c.* FROM peeper_chat_claims c JOIN peeper_chat_rounds r ON r.lease_token=c.lease_token WHERE r.device_id=? ORDER BY c.claimed_at DESC LIMIT 50",
   "SELECT c.*,q.status AS event_status,q.lease_token AS current_lease,q.expires_at,q.notification_attempted_at, m.status AS message_status FROM peeper_chat_claims c LEFT JOIN doorbell_events q ON q.event_id=c.event_id LEFT JOIN peeper_chat_messages m ON m.event_id=c.event_id WHERE c.lease_token=? ORDER BY c.event_id",
