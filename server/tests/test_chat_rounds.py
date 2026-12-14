@@ -113,14 +113,53 @@ class ChatRoundTests(unittest.TestCase):
         self.d.fault();self.assertTrue(self.complete(r)['duplicate'])
         self.assertEqual(self.store.query("SELECT count FROM peeper_chat_faults WHERE key='execution'")[0]['count'],1)
 
+    def test_empty_begin_is_final_and_old_completion_is_idempotent(self):
+        self.d.fault()
+        result=self.d.begin()
+        self.assertTrue(result['round_completed'] and result['business_success'] and result['faults_reset'])
+        self.assertFalse(result['completion_requires_settlement'])
+        lease=result['lease_token']
+        receipt=self.d.receipt(lease)
+        row=receipt['rounds'][0]
+        self.assertTrue(row['business_success'])
+        self.assertEqual(row['completed_at'],row['started_at'])
+        self.assertEqual(row['completion_attempts'],0)
+        self.assertNotIn(lease,json.dumps(receipt))
+        self.now+=601
+        self.assertTrue(self.d.complete(lease)['duplicate'])
+        self.assertEqual(receipt,self.d.receipt(lease))
+        self.assertFalse(self.commands)
+
+    def test_concurrent_empty_begin_does_not_settle_a_claim_or_clear_its_fault(self):
+        event=self.phone()
+        r=self.d.begin();lease=r['lease_token']
+        self.assertFalse(r['round_completed'])
+        self.d.fault(lease)
+        empty=self.d.begin()
+        self.assertTrue(empty['round_completed'])
+        self.assertFalse(empty['faults_reset'])
+        self.assertEqual(self.store.query("SELECT count FROM peeper_chat_faults WHERE key='execution'")[0]['count'],1)
+        self.assertFalse(self.d.receipt(lease)['rounds'][0]['business_success'])
+        self.assertEqual(self.d.receipt(uuid.uuid4().hex)['rounds'],[])
+        self.assertEqual(Doorbell(self.store,self.commands.append,device='other').receipt(lease)['rounds'],[])
+        self.d.silent(event,lease,'private reason')
+        self.assertTrue(self.d.complete(lease)['business_success'])
+        receipt=self.d.rpc('chat_doorbell_receipt',{})
+        self.assertNotIn('private reason',json.dumps(receipt))
+        self.assertNotIn(event,json.dumps(receipt))
+        self.assertEqual(self.d.receipt(lease)['rounds'][0]['silent'],1)
+
     def test_round_receipts_survive_restart_and_legacy_complete_is_only_unambiguous(self):
         event=self.phone();r=self.d.begin()
         restarted=Doorbell(Store(self.store.path),self.commands.append,clock=lambda:self.now,draw=lambda:999999)
         self.assertFalse(restarted.rpc('chat_doorbell_complete',{})['ok'])
         self.assertTrue(restarted.silent(event,r['lease_token'],'restart decision')['ok'])
         self.assertTrue(restarted.rpc('chat_doorbell_complete',{})['ok'])
-        a=restarted.begin();b=restarted.begin()
+        first=self.phone();a=restarted.begin()
+        second=self.phone();b=restarted.begin()
         self.assertEqual(restarted.rpc('chat_doorbell_complete',{})['error_code'],'round_lease_required')
+        restarted.silent(first,a['lease_token'],'first')
+        restarted.silent(second,b['lease_token'],'second')
         self.assertTrue(restarted.complete(a['lease_token'])['ok']);self.assertTrue(restarted.complete(b['lease_token'])['ok'])
 
     def test_completion_rechecks_lost_lease_atomically_before_resetting_faults(self):

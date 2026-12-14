@@ -20,6 +20,9 @@ test('real MCP marks rejected completion/send and backend outages as tool errors
   async function rpc(method,params,bearer=token){const response=await fetch(`http://127.0.0.1:${port}/mcp`,{method:'POST',headers:{Authorization:`Bearer ${bearer}`,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const raw=await response.text();return raw.startsWith('{')?JSON.parse(raw):JSON.parse(raw.split('\n').find(l=>l.startsWith('data: ')).slice(6));}
   await rpc('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'doorbell-regression',version:'1'}});
   const listed=(await rpc('tools/list',{})).result.tools;
+  const receipt=listed.find(t=>t.name==='chat_doorbell_receipt');
+  assert.equal(receipt.annotations.readOnlyHint,true);
+  assert.equal((await rpc('tools/call',{name:receipt.name,arguments:{}},'invalid')).result.isError,true);
   const complete=listed.find(t=>t.name==='chat_doorbell_complete');
   assert.ok(complete.inputSchema.required.includes('lease_token'));
   assert.equal(complete.annotations.readOnlyHint,false);

@@ -644,13 +644,15 @@ class Handler(BaseHTTPRequestHandler):
                     args = json.loads(data.get("text") or "{}")
                     if not isinstance(args, dict): raise ValueError("Object required")
                     result = self.state.chat_doorbell.rpc(data["action"], args)
-                    if data["action"] == "chat_doorbell_complete" and result.get('ok') is True and result.get('business_success') is True and not result.get('duplicate') and result.get('faults_reset'):
+                    if data["action"] in ("chat_doorbell_begin","chat_doorbell_complete") and result.get('ok') is True and result.get('business_success') is True and not result.get('duplicate') and result.get('faults_reset'):
                         with self.state.chat_doorbell_storage_lock:
                             self.state.chat_doorbell_storage_failures = 0
                     self._json(200, result)
                 except (ValueError, KeyError, TypeError):
                     self._json(400, {"ok":False,"business_success":False,"error":"Invalid chat doorbell request","error_code":"invalid_request","operation":data['action'],"request_received":True})
                 except Exception:
+                    if data["action"] == "chat_doorbell_receipt":
+                        self._json(503, {"ok":False,"error_code":"receipt_unavailable"}); return
                     with self.state.chat_doorbell_storage_lock:
                         self.state.chat_doorbell_storage_failures += 1
                         count = self.state.chat_doorbell_storage_failures
