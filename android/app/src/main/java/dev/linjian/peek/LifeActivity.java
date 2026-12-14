@@ -413,7 +413,6 @@ public class LifeActivity extends Activity {
             recent.setOnClickListener(v -> showEpisode(last));
         }
         content.addView(recent, spacing(8));
-        continuation();
     }
 
     private void continuation() {
@@ -856,7 +855,6 @@ public class LifeActivity extends Activity {
             catch (Exception ignored) { showNotice("没有找到可打开的浏览器"); }
         });
         content.addView(toy, spacing(10));
-        content.addView(text("心有灵犀 · 在与先生的聊天中继续原来的游戏。", 14, false), spacing(10));
     }
 
     private void renderReadingState() {
