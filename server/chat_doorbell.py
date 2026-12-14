@@ -73,9 +73,16 @@ class Doorbell:
             except Exception: delay=60
             self.stop.wait(delay)
 
+    def reset_if_completed(self,lease,completion_key,now):
+        return ("""INSERT INTO peeper_chat_faults(key,count,alerted,last_at) SELECT 'execution',0,0,? WHERE EXISTS
+            (SELECT 1 FROM peeper_chat_rounds WHERE lease_token=? AND status='completed' AND completion_key=?)
+            AND NOT EXISTS(SELECT 1 FROM peeper_chat_rounds WHERE device_id=? AND status='open' AND lease_token<>?)
+            ON CONFLICT(key) DO UPDATE SET count=0,alerted=0 RETURNING key""",(now,lease,completion_key,self.device,lease))
+
     def begin(self):
         self.plan()
         now=int(self.clock()); lease=uuid.uuid4().hex
+        completion_key=uuid.uuid4().hex
         result=self.store.batch([
           ("UPDATE doorbell_events SET status='expired',completed_at=?,outcome='stale' WHERE status IN ('pending','processing') AND expires_at<=? AND notification_attempted_at IS NULL",(now,now)),
           ("UPDATE peeper_chat_rounds SET status='failed',completed_at=?,error_code='lease_expired' WHERE device_id=? AND status='open' AND lease_until<=?",(now,self.device,now)),
@@ -87,10 +94,32 @@ class Doorbell:
             AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?)) RETURNING *""",(lease,now+600,now,now,now)),
           ("""INSERT INTO peeper_chat_claims(lease_token,event_id,claimed_at,event_expires_at)
             SELECT ?,event_id,?,expires_at FROM doorbell_events WHERE lease_token=? AND status='processing'""",(lease,now,lease)),
+          # Claim and close atomically. No explicit complete call is counted here.
+          ("""UPDATE peeper_chat_rounds SET status='completed',completed_at=?,completion_key=?
+            WHERE lease_token=? AND status='open' AND NOT EXISTS
+            (SELECT 1 FROM peeper_chat_claims WHERE lease_token=?) RETURNING lease_token""",(now,completion_key,lease,lease)),
+          self.reset_if_completed(lease,completion_key,now),
+          ("SELECT event_id,payload_json,occurred_at,expires_at FROM doorbell_events WHERE source_transport='autonomy' AND status='pending' AND expires_at>? ORDER BY occurred_at LIMIT 10", (now,)),
         ])
+        closed=bool(result[5])
         return {'ok':True,'lease_token':lease,'lease_until':now+600,'events':result[3], 'quiet_supported':False,
-                'completion_requires_settlement':True,'complete_args':{'lease_token':lease},
-                'activity_opportunities':self.store.query("SELECT event_id,payload_json,occurred_at,expires_at FROM doorbell_events WHERE source_transport='autonomy' AND status='pending' AND expires_at>? ORDER BY occurred_at LIMIT 10", (now,))}
+                'completion_requires_settlement':not closed,'complete_args':{'lease_token':lease},
+                'round_completed':closed,'faults_reset':bool(result[6]),'activity_opportunities':result[7],
+                **({'business_success':True} if closed else {})}
+
+    def receipt(self,lease=None):
+        # Only public settlement facts. Never return leases, notification content or event payloads.
+        rows=self.store.query("""SELECT r.started_at,r.lease_until,r.status,r.completed_at,r.error_code,
+          r.completion_attempts,COUNT(c.event_id) AS claimed,
+          COUNT(CASE WHEN c.settled_status='silent' THEN 1 END) AS silent,
+          COUNT(CASE WHEN c.settled_status='sent' THEN 1 END) AS sent
+          FROM peeper_chat_rounds r LEFT JOIN peeper_chat_claims c ON c.lease_token=r.lease_token
+          WHERE r.device_id=? AND (? IS NULL OR r.lease_token=?)
+          GROUP BY r.lease_token ORDER BY r.started_at DESC,r.rowid DESC LIMIT 10""",(self.device,lease,lease))
+        for row in rows:
+            row['business_success']=row['status']=='completed'
+            row['lease_expired']=row['status']=='open' and row['lease_until']<=int(self.clock())
+        return {'ok':True,'rounds':rows}
 
     def contact_kind(self, event, requested, now):
         # Never grant a reminder exception solely on a caller-supplied label.
@@ -238,10 +267,7 @@ class Doorbell:
             (SELECT 1 FROM peeper_chat_claims c LEFT JOIN doorbell_events q ON q.event_id=c.event_id
              LEFT JOIN peeper_chat_messages m ON m.event_id=c.event_id WHERE c.lease_token=? AND
              (q.event_id IS NULL OR COALESCE(q.lease_token,'')<>? OR NOT(q.status='silent' OR (q.status='sent' AND q.notification_attempted_at IS NOT NULL AND COALESCE(m.status,'') IN ('queued','delivered'))))) RETURNING lease_token""",(now,completion_key,lease,now,lease,lease)),
-          ("""INSERT INTO peeper_chat_faults(key,count,alerted,last_at) SELECT 'execution',0,0,? WHERE EXISTS
-            (SELECT 1 FROM peeper_chat_rounds WHERE lease_token=? AND status='completed' AND completion_key=?)
-            AND NOT EXISTS(SELECT 1 FROM peeper_chat_rounds WHERE device_id=? AND status='open' AND lease_token<>?)
-            ON CONFLICT(key) DO UPDATE SET count=0,alerted=0 RETURNING key""",(now,lease,completion_key,self.device,lease)),
+          self.reset_if_completed(lease,completion_key,now),
         ])
         if not result[0]:return self.complete(lease)
         return {'ok':True,'business_success':True,'duplicate':False,'lease_token':lease,'settled_events':len(claims),'faults_reset':bool(result[1])}
@@ -271,6 +297,7 @@ class Doorbell:
         return {'ok':True,'alert_user':alert,'consecutive_failures':rows[0]['count']}
 
     def rpc(self, action, data):
+        if action=='chat_doorbell_receipt': return self.receipt(data.get('lease_token'))
         if action=='chat_doorbell_begin': return self.begin()
         if action=='chat_doorbell_send': return self.send(data['event_id'],data['lease_token'],data['message'],data.get('reason_type'))
         if action=='chat_doorbell_silent': return self.silent(data['event_id'],data['lease_token'],data.get('reason','silent'))
