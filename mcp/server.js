@@ -1,3 +1,4 @@
+import { installDoorbell } from "./doorbell.js";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -1033,10 +1034,26 @@ function makeWalletTakeoutServer() {
   return server;
 }
 
+async function doorbellRequest(outgoing) {
+  const response = await linjianFetch("/api/command", {
+    method: "POST", timeout_ms: 35000,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...outgoing, payload: outgoing })
+  });
+  const result = await response.json();
+  return textResult(result, !response.ok || result.ok !== true || result.business_success === false);
+}
+
 function makeServer(authorizedEvents = null) {
   const server = new McpServer({ name: "掌心窗", version: "0.3.9.0" });
   installEvents(server, { enabled: MCP_EVENTS_ENABLED && authorizedEvents !== null, authorized: authorizedEvents,
     fetchBackend: linjianFetch, oauthChallenge: eventOAuthChallenge });
+  if (MCP_EVENTS_ENABLED && authorizedEvents !== null) {
+    installDoorbell(server, {
+      authorized: authorizedEvents, challenge: eventOAuthChallenge,
+      call: (action, args) => doorbellRequest({ action, device_id: DEFAULT_DEVICE, text: JSON.stringify(args) }),
+    });
+  }
   const commandBackedTools = new Set([
     "peek_screen", "get_screen_nodes", "tap_text", "input_text", "draft_xhs_comment", "xhs_comment", "send_visible_comment_after_confirmation",
     "add_guardian_calendar_event", "care_action", "trigger_guidian", "mark_guidian_returned",
@@ -1893,15 +1910,7 @@ function makeServer(authorizedEvents = null) {
       outgoing.package = target.package;
       if (!target.app && !target.package) return missingAppTargetResult(action);
     }
-    if (action.startsWith("chat_doorbell_")) {
-      const response = await linjianFetch("/api/command", {
-        method: "POST", timeout_ms: 35000,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...outgoing, payload: outgoing })
-      });
-      const result = await response.json();
-      return textResult(result, !response.ok || result.ok !== true);
-    }
+    if (action.startsWith("chat_doorbell_")) return doorbellRequest(outgoing);
     const result = await postCommand({ ...outgoing, payload: outgoing });
     return { content: [{ type: "text", text: JSON.stringify({ ...result, safety_note: "命令已排队，手机执行器下一次轮询时执行。若需要实时确认结果，请稍后读取命令状态或查看掌心窗调试日志。" }, null, 2) }] };
   });
