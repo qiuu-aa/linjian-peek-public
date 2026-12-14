@@ -378,6 +378,25 @@ public class LifeActivity extends Activity {
         return review != null ? review.optJSONObject("recent") : entries == null ? null : entries.optJSONObject(0);
     }
 
+    private static boolean isContact(JSONObject entry) {
+        return "contact".equals(entry.optString("kind")) || "companionship".equals(entry.optString("source"));
+    }
+
+    private static String contactLabel(JSONObject entry) {
+        String reason = entry.optString("verified_contact_reason");
+        if ("morning".equals(reason) || entry.optString("activity_note").startsWith("留下了一声早安")) return "早安";
+        return "陪伴";
+    }
+
+    private String episodeText(JSONObject entry) {
+        if (!isContact(entry)) return readable(entry.optString("activity_note", ""));
+        String body = entry.optString("verified_contact_message", "");
+        // This field only comes from the authenticated Palm view with a phone acknowledgement.
+        if (!body.trim().isEmpty()) return body;
+        return "早安".equals(contactLabel(entry)) ? "一次早安的记录，原话暂不可见。"
+            : "一次陪伴的记录，原话暂不可见。";
+    }
+
     private void renderRecent() {
         LinearLayout recent = paper(INTEREST);
         JSONObject last = recentEntry();
@@ -388,13 +407,12 @@ public class LifeActivity extends Activity {
         header.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         if (last != null) header.addView(text(lifeTime(last.optString("occurred_at")), 12, false));
         recent.addView(header);
-        String note = last == null ? "" : readable(last.optString("activity_note", ""));
+        String note = last == null ? "" : episodeText(last);
         recent.addView(summary(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 3), spacing(9));
         if (last != null) {
             recent.setOnClickListener(v -> showEpisode(last));
         }
         content.addView(recent, spacing(8));
-        continuation();
     }
 
     private void continuation() {
@@ -837,7 +855,6 @@ public class LifeActivity extends Activity {
             catch (Exception ignored) { showNotice("没有找到可打开的浏览器"); }
         });
         content.addView(toy, spacing(10));
-        content.addView(text("心有灵犀 · 在与先生的聊天中继续原来的游戏。", 14, false), spacing(10));
     }
 
     private void renderReadingState() {
@@ -983,10 +1000,10 @@ public class LifeActivity extends Activity {
             JSONObject experience = entry.optJSONObject("experience");
             JSONObject choice = experience == null ? null : experience.optJSONObject("choice");
             String activity = choice == null ? "" : choice.optString("activity");
-            boolean contact = "contact".equals(entry.optString("kind")) || "companionship".equals(entry.optString("source"));
+            boolean contact = isContact(entry);
             int symbol = contact ? US : activity.equals("read") ? BOOK : activity.equals("travel") ? TRIP :
                 activity.equals("play") ? GAME : activity.equals("continue") ? INTEREST : activity.equals("think") ? IDEA : STORY;
-            String label = contact ? "陪伴 · 已排队" : activityLabel(activity);
+            String label = contact ? contactLabel(entry) : activityLabel(activity);
             if (!contact && experience != null && !"succeeded".equals(experience.optString("outcome")))
                 label += " · " + outcomeLabel(experience.optString("outcome"));
             LinearLayout row = column();
@@ -998,8 +1015,8 @@ public class LifeActivity extends Activity {
             line.addView(text(lifeTime(entry.optString("occurred_at")), 12, false));
             row.addView(line);
             String raw = entry.optString("activity_note", "");
-            String note = readable(raw);
-            if (recent != null && !raw.isEmpty() && raw.equals(recent.optString("activity_note")))
+            String note = episodeText(entry);
+            if (!contact && recent != null && !raw.isEmpty() && raw.equals(recent.optString("activity_note")))
                 note = raw.startsWith("阅读《") && raw.contains("》") ? raw.substring(0, raw.indexOf("》")+1) : sourceLabel(entry.optString("source"));
             if (!note.isEmpty()) {
                 TextView excerpt = summary(note, 2);
@@ -1036,15 +1053,15 @@ public class LifeActivity extends Activity {
 
     private void showEpisode(JSONObject entry) {
         LinearLayout detail = column();
-        String note = readable(entry.optString("activity_note", ""));
+        String note = episodeText(entry);
         detail.addView(text(note, 16, false));
-        addEpisodeDetails(detail, entry);
+        if (!isContact(entry)) addEpisodeDetails(detail, entry);
         JSONArray related = entry.optJSONArray("related_episodes");
         for (int j = 0; related != null && j < related.length(); j++) {
             JSONObject record = related.optJSONObject(j); if (record == null) continue;
-            String extra = readable(record.optString("activity_note", ""));
+            String extra = episodeText(record);
             if (!extra.isEmpty() && !extra.equals(note)) detail.addView(text(extra, 14, false), spacing(9));
-            addEpisodeDetails(detail, record);
+            if (!isContact(record)) addEpisodeDetails(detail, record);
         }
         showDetail(lifeTime(entry.optString("occurred_at")) + (entry.has("source") ? " · " + sourceLabel(entry.optString("source")) : ""), detail);
     }
