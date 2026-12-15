@@ -242,23 +242,66 @@ public final class ActivityEventStore {
     }
 
     private static void uploadAsync(Context ctx, JSONObject event) {
-        String base = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
-        if (base == null || base.trim().isEmpty() || token == null || token.trim().isEmpty()) return;
+        final String base = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
+        final String type = event.optString("type");
+        if (base == null || base.trim().isEmpty() || token == null || token.trim().isEmpty()) {
+            logRule(ctx, "upload_not_configured", type, "");
+            return;
+        }
+        final byte[] payload = event.toString().getBytes(StandardCharsets.UTF_8);
+        final long started = android.os.SystemClock.elapsedRealtime();
+        final JSONObject meta = event.optJSONObject("metadata_json");
+        final long expires = meta == null ? 0 : meta.optLong("expires_at_ms", 0);
         new Thread(() -> {
-            try {
+            final boolean retryable = CandidateUploadPolicy.isRetryableType(type)
+                    && (meta == null || meta.optString("correlation_id").isEmpty());
+            int response = 0;
+            for (int attempt = 0; attempt < (retryable ? 2 : 1); attempt++) {
+                if (!base.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) {
+                    logRule(ctx, "upload_connection_changed", type, "");
+                    return;
+                }
                 if ("casual_random_knock".equals(event.optString("action"))
                         && !CasualRandomKnockScheduler.canUploadNow(ctx, event)) {
                     DebugState.append(ctx, "随机敲敲：发送前条件变化，跳过且不补发");
                     return;
                 }
-                HttpURLConnection c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/activity/events").openConnection();
-                c.setRequestMethod("POST"); c.setConnectTimeout(7000); c.setReadTimeout(7000); c.setDoOutput(true);
-                c.setRequestProperty("X-Auth-Token", token); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                try (OutputStream out = c.getOutputStream()) { out.write(event.toString().getBytes(StandardCharsets.UTF_8)); }
-                int response = c.getResponseCode();
-                if (response == 200 || response == 201) CasualRandomKnockScheduler.recordSuccessfulEvent(ctx, event);
-                c.disconnect();
-            } catch (Exception ignored) { }
+                if (expires > 0 && System.currentTimeMillis() >= expires) {
+                    logRule(ctx, "upload_expired", type, "");
+                    return;
+                }
+                HttpURLConnection c = null;
+                response = 0;
+                try {
+                    c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/activity/events").openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setRequestMethod("POST"); c.setConnectTimeout(7000); c.setReadTimeout(7000); c.setDoOutput(true);
+                    c.setRequestProperty("X-Auth-Token", token); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    try (OutputStream out = c.getOutputStream()) { out.write(payload); }
+                    response = c.getResponseCode();
+                    if (response >= 200 && response < 300) {
+                        if (response == 200 || response == 201) CasualRandomKnockScheduler.recordSuccessfulEvent(ctx, event);
+                        logRule(ctx, response == 202 ? "upload_filtered" : "upload_received", type, "");
+                        return;
+                    }
+                } catch (javax.net.ssl.SSLException | java.net.ProtocolException invalidConnection) {
+                    logRule(ctx, "upload_configuration_failed", type, "");
+                    return;
+                } catch (java.io.IOException transientFailure) {
+                    // Same serialized event and ID on retry; no new candidate or notification.
+                } catch (RuntimeException failure) {
+                    logRule(ctx, "upload_configuration_failed", type, "");
+                    return;
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                if (!CandidateUploadPolicy.mayRetry(retryable, attempt, response,
+                        android.os.SystemClock.elapsedRealtime() - started, System.currentTimeMillis(), expires)) break;
+                logRule(ctx, "upload_retry", type, "");
+                try { Thread.sleep(1250); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+            }
+            logRule(ctx, "upload_failed", type, response == 0 ? "network" : Integer.toString(response));
         }, "activity-event-upload").start();
     }
 
