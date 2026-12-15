@@ -375,11 +375,26 @@ public class LifeActivity extends Activity {
 
     private JSONObject recentEntry() {
         JSONArray entries = lifeEntries();
-        return review != null ? review.optJSONObject("recent") : entries == null ? null : entries.optJSONObject(0);
+        if (review != null) return review.optJSONObject("recent");
+        for (int i = 0; entries != null && i < entries.length(); i++) {
+            JSONObject entry = entries.optJSONObject(i);
+            if (isVisibleExperience(entry)) return entry;
+        }
+        return null;
     }
 
     private static boolean isContact(JSONObject entry) {
         return "contact".equals(entry.optString("kind")) || "companionship".equals(entry.optString("source"));
+    }
+
+    private boolean isVisibleExperience(JSONObject entry) {
+        if (entry == null) return false;
+        if (isContact(entry)) return true;
+        JSONObject experience = entry.optJSONObject("experience");
+        String outcome = experience == null ? "" : experience.optString("outcome");
+        if ("failed".equals(outcome) || "no_result".equals(outcome) || "silent".equals(outcome)
+                || "rested".equals(outcome)) return false;
+        return !readable(entry.optString("activity_note", "")).isEmpty();
     }
 
     private static String contactLabel(JSONObject entry) {
@@ -408,7 +423,7 @@ public class LifeActivity extends Activity {
         if (last != null) header.addView(text(lifeTime(last.optString("occurred_at")), 12, false));
         recent.addView(header);
         String note = last == null ? "" : episodeText(last);
-        recent.addView(summary(note.isEmpty() ? "近况还没有同步过来，可以先翻翻我们的日常。" : note, 3), spacing(9));
+        recent.addView(summary(note.isEmpty() ? "这会儿还没有新的经历。" : note, 3), spacing(9));
         if (last != null) {
             recent.setOnClickListener(v -> showEpisode(last));
         }
@@ -995,8 +1010,10 @@ public class LifeActivity extends Activity {
             return;
         }
         JSONObject recent = recentEntry();
+        boolean hasVisibleEntry = false;
         for (int i = 0; i < entries.length(); i++) {
-            JSONObject entry = entries.optJSONObject(i); if (entry == null) continue;
+            JSONObject entry = entries.optJSONObject(i); if (!isVisibleExperience(entry)) continue;
+            hasVisibleEntry = true;
             JSONObject experience = entry.optJSONObject("experience");
             JSONObject choice = experience == null ? null : experience.optJSONObject("choice");
             String activity = choice == null ? "" : choice.optString("activity");
@@ -1004,8 +1021,6 @@ public class LifeActivity extends Activity {
             int symbol = contact ? US : activity.equals("read") ? BOOK : activity.equals("travel") ? TRIP :
                 activity.equals("play") ? GAME : activity.equals("continue") ? INTEREST : activity.equals("think") ? IDEA : STORY;
             String label = contact ? contactLabel(entry) : activityLabel(activity);
-            if (!contact && experience != null && !"succeeded".equals(experience.optString("outcome")))
-                label += " · " + outcomeLabel(experience.optString("outcome"));
             LinearLayout row = column();
             row.setPadding(dp(3), dp(12), dp(3), dp(10));
             TextView activityTitle = title(symbol, label);
@@ -1034,6 +1049,7 @@ public class LifeActivity extends Activity {
             row.setOnClickListener(v -> showEpisode(entry));
             content.addView(row, spacing(4));
         }
+        if (!hasVisibleEntry) content.addView(text("还没有留下新的经历。", 15, false), spacing(8));
         JSONObject life = dashboard.optJSONObject("life");
         JSONObject cursor = life != null && life.has("next_display_cursor") ? life.optJSONObject("next_display_cursor") : timeline.optJSONObject("next_cursor");
         if (cursor != null) {
@@ -1140,7 +1156,6 @@ public class LifeActivity extends Activity {
     }
     private String sourceLabel(String value) { switch (value) { case "companionship": return "我们"; case "daily": return "每日放风"; case "after_hours": return "闲逛时光"; case "doorbell": return "偶然来信"; case "spontaneous": return "随手探索"; default: return "生活经历"; } }
     private String activityLabel(String value) { switch (value) { case "continue": return "延续兴趣"; case "read": return "阅读"; case "browse": return "浏览"; case "community": return "逛社区"; case "play": return "玩一会儿"; case "travel": return "旅行"; case "create": return "创作"; case "think": return "思考"; case "journal": return "短日记"; case "rest": return "休息"; case "silent": return "安静结束"; default: return "活动记录"; } }
-    private String outcomeLabel(String value) { switch (value) { case "succeeded": return "操作成功"; case "partial": return "部分成功"; case "failed": return "尝试失败"; case "no_result": return "没有成果"; case "rested": return "休息"; case "silent": return "沉默"; default: return "结果未标注"; } }
 
     private void renderDay(JSONObject run) {
         heading.setText(run.optString("local_date"));
