@@ -67,12 +67,28 @@ class ChatRoundTests(unittest.TestCase):
         self.assertTrue(self.complete(r)['ok']);self.assertEqual(self.commands,[])
 
     def test_lease_expiry_reclaim_and_old_completion_cannot_hide_an_unprocessed_claim(self):
-        event=self.phone();old=self.d.begin();self.now+=601
+        event=self.phone();old=self.d.begin();self.now+=600
         self.assertEqual(self.d.send(event,old['lease_token'],'expired')['error_code'],'lease_expired')
         self.assertEqual(self.d.silent(event,old['lease_token'],'expired')['error_code'],'lease_expired')
         current=self.d.begin();self.assertEqual(current['events'][0]['event_id'],event)
         self.assertTrue(self.d.silent(event,current['lease_token'],'new valid owner')['ok'])
         self.assertFalse(self.complete(old)['ok']);self.assertTrue(self.complete(current)['ok'])
+        self.assertEqual(self.commands,[])
+
+    def test_near_expiry_phone_event_is_not_crowded_out_by_ordinary_draws(self):
+        now=int(self.now)
+        for i in range(6):
+            self.d.free(f'extra:{i}','hourly_random',now,now+3600)
+        phone=self.phone(expiry=90)
+        r=self.d.begin()
+        self.assertEqual(len(r['events']),5)
+        self.assertIn(phone,{e['event_id'] for e in r['events']})
+
+    def test_expired_share_lease_does_not_turn_into_an_ordinary_knock(self):
+        share=self.d.rpc('chat_doorbell_activity',{'run_id':'synthetic-formal-run'})
+        self.now+=600
+        ordinary=self.d.begin()
+        self.assertNotIn(share['event_id'],{e['event_id'] for e in ordinary['events']})
         self.assertEqual(self.commands,[])
 
     def test_expired_event_is_not_resent_or_mislabeled_silent_or_success(self):
@@ -109,6 +125,10 @@ class ChatRoundTests(unittest.TestCase):
         result=self.d.send(event,r['lease_token'],'do not enqueue again')
         self.assertTrue(result['queue_confirmed'])
         self.assertFalse(result['notification_queued'])
+        self.assertEqual(result['command_id'],command_id)
+        self.assertFalse(result['contact_recorded'])
+        self.assertTrue(self.d.rpc('chat_doorbell_recorded',{'event_id':event})['ok'])
+        self.assertTrue(self.d.send(event,r['lease_token'],'still do not resend')['contact_recorded'])
         self.assertTrue(self.complete(r)['business_success'])
         row=self.d.receipt(r['lease_token'])['rounds'][0]
         self.assertEqual(row['sent'],1)

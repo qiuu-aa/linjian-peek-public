@@ -89,9 +89,11 @@ class Doorbell:
           ("INSERT INTO peeper_chat_rounds(lease_token,device_id,started_at,lease_until) VALUES(?,?,?,?)",(lease,self.device,now,now+600)),
           ("""UPDATE doorbell_events SET status='processing',lease_token=?,lease_until=?
             WHERE (channel_id,message_ts) IN (SELECT channel_id,message_ts FROM doorbell_events
-            WHERE COALESCE(source_transport,'')!='autonomy' AND expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?))
-            ORDER BY CASE WHEN source_transport='free' THEN 0 ELSE 1 END,created_at LIMIT 5)
-            AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?)) RETURNING *""",(lease,now+600,now,now,now)),
+            WHERE COALESCE(source_transport,'')!='autonomy' AND COALESCE(action,'')!='free_activity'
+            AND expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<=?))
+            ORDER BY CASE WHEN source_transport='free' OR event_type='casual_random_candidate' THEN 1 ELSE 0 END,
+              expires_at,created_at LIMIT 5)
+            AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<=?)) RETURNING *""",(lease,now+600,now,now,now)),
           ("""INSERT INTO peeper_chat_claims(lease_token,event_id,claimed_at,event_expires_at)
             SELECT ?,event_id,?,expires_at FROM doorbell_events WHERE lease_token=? AND status='processing'""",(lease,now,lease)),
           # Claim and close atomically. No explicit complete call is counted here.
@@ -172,7 +174,9 @@ class Doorbell:
                 return {'ok':True,'settled':True,'duplicate':True,'notification_queued':False,'reason':event[0]['outcome']}
             if existing and event and event[0]['lease_token']==lease and existing[0]['status'] in ('queued','delivered'):
                 self.decision(event_id,lease,'send','already_queued',now,'sent')
-                return {'ok':True,'duplicate':True,'message':existing[0]['message'],'notification_queued':False,'queue_confirmed':True,'contact_key':'peeper-doorbell:'+event_id}
+                return {'ok':True,'duplicate':True,'message':existing[0]['message'],'notification_queued':False,
+                        'queue_confirmed':True,'command_id':existing[0]['command_id'],
+                        'contact_key':'peeper-doorbell:'+event_id,'contact_recorded':bool(existing[0]['contact_recorded'])}
             code=self.rejection(event_id,lease,now)
             if existing and event and event[0]['lease_token']==lease:
                 code='notification_queue_uncertain' if existing[0]['status']=='uncertain' else 'send_in_progress_or_failed'
