@@ -27,9 +27,20 @@ public final class CompanionWindowState {
 
     private CompanionWindowState() { }
 
+    // Keep unsynced local notes separate from every Palm identity.
+    static String cacheKey(Context ctx) {
+        String server = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
+        if (ctx.getPackageName().endsWith(".lifetest.review") || server.isEmpty() || token.isEmpty()) return KEY_CACHE;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest((server + "\n" + token).getBytes(StandardCharsets.UTF_8));
+            return KEY_CACHE + ":" + android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP);
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
     public static JSONObject cached(Context ctx) {
         try {
-            String raw = AppPrefs.get(ctx).getString(KEY_CACHE, "");
+            String raw = AppPrefs.get(ctx).getString(cacheKey(ctx), "");
             return raw == null || raw.trim().isEmpty() ? defaultState(ctx) : new JSONObject(raw);
         } catch (Exception ignored) { return defaultState(ctx); }
     }
@@ -61,12 +72,14 @@ public final class CompanionWindowState {
     public static void sync(Context ctx, int limit, Callback callback) {
         new Thread(() -> {
             try {
-                JSONObject state = request(ctx, "GET", "/api/companion/state?limit=" + Math.max(1, Math.min(50, limit)), null);
+                String origin = AppPrefs.server(ctx), token = AppPrefs.token(ctx), key = cacheKey(ctx);
+                JSONObject state = request(origin, token, "GET", "/api/companion/state?limit=" + Math.max(1, Math.min(50, limit)), null);
                 try {
-                    JSONObject events = request(ctx, "GET", "/api/activity/events?limit=500", null);
-                    ActivityEventStore.mergeRemote(ctx, events.optJSONArray("events"));
+                    JSONObject events = request(origin, token, "GET", "/api/activity/events?limit=500", null);
+                    if (key.equals(cacheKey(ctx))) ActivityEventStore.mergeRemote(ctx, events.optJSONArray("events"));
                 } catch (Exception ignored) { }
-                AppPrefs.get(ctx).edit().putString(KEY_CACHE, state.toString()).apply();
+                if (!origin.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) throw new java.io.IOException();
+                AppPrefs.get(ctx).edit().putString(key, state.toString()).apply();
                 callback.done(state, "");
             } catch (Exception e) {
                 callback.done(cached(ctx), ScreenshotService.shortMsg(e));
@@ -74,36 +87,40 @@ public final class CompanionWindowState {
         }, "companion-window-sync").start();
     }
 
-    public static void updateWhisper(Context ctx, String content, String author, Callback callback) {
+    public static void updateWhisper(Context ctx, String content, String author, int expectedVersion, Callback callback) {
         String cleaned = content == null ? "" : content.trim();
         if (cleaned.isEmpty()) { callback.done(cached(ctx), "窗语不能为空"); return; }
         String editor = author == null ? "用户" : author;
-        JSONObject local = cached(ctx);
-        try {
-            JSONObject previous = local.optJSONObject("whisper");
-            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
-            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
-            local.put("whisper", new JSONObject()
-                    .put("content", cleaned)
-                    .put("author", editor)
-                    .put("updated_at", iso.format(new Date()))
-                    .put("version", (previous == null ? 0 : previous.optInt("version", 0)) + 1));
-            AppPrefs.get(ctx).edit().putString(KEY_CACHE, local.toString()).apply();
-            recordJourney(ctx, "修改共同窗语", "你在窗边留下了一句话");
-        } catch (Exception ignored) { }
-        String base = AppPrefs.server(ctx);
-        final JSONObject localState = local;
-        if (base == null || base.trim().isEmpty()) { callback.done(localState, ""); return; }
+        String origin = AppPrefs.server(ctx), token = AppPrefs.token(ctx), key = cacheKey(ctx);
+        if (ctx.getPackageName().endsWith(".lifetest.review") || origin.isEmpty() || token.isEmpty()) {
+            JSONObject local = cached(ctx);
+            try {
+                JSONObject previous = local.optJSONObject("whisper");
+                SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+                iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+                local.put("whisper", new JSONObject()
+                        .put("content", cleaned)
+                        .put("author", editor)
+                        .put("updated_at", iso.format(new Date()))
+                        .put("version", (previous == null ? 0 : previous.optInt("version", 0)) + 1));
+                AppPrefs.get(ctx).edit().putString(key, local.toString()).apply();
+                recordJourney(ctx, "修改共同窗语", "你在窗边留下了一句话");
+                callback.done(local, "");
+            } catch (Exception e) { callback.done(cached(ctx), "保存失败"); }
+            return;
+        }
         new Thread(() -> {
             try {
-                JSONObject body = new JSONObject().put("content", cleaned).put("author", editor);
-                JSONObject response = request(ctx, "POST", "/api/companion/whisper", body);
+                JSONObject body = new JSONObject().put("content", cleaned).put("author", editor).put("expected_version", expectedVersion);
+                JSONObject response = request(origin, token, "POST", "/api/companion/whisper", body);
                 JSONObject state = cached(ctx);
-                state.put("whisper", response.optJSONObject("whisper"));
-                AppPrefs.get(ctx).edit().putString(KEY_CACHE, state.toString()).apply();
+                state.put("whisper", response.getJSONObject("whisper"));
+                if (!origin.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) throw new java.io.IOException();
+                AppPrefs.get(ctx).edit().putString(key, state.toString()).apply();
+                recordJourney(ctx, "修改共同窗语", "你在窗边留下了一句话");
                 callback.done(state, "");
             } catch (Exception e) {
-                callback.done(localState, ScreenshotService.shortMsg(e));
+                callback.done(cached(ctx), ScreenshotService.shortMsg(e));
             }
         }, "companion-window-write").start();
     }
@@ -187,12 +204,11 @@ public final class CompanionWindowState {
         return state;
     }
 
-    private static JSONObject request(Context ctx, String method, String path, JSONObject body) throws Exception {
-        String base = AppPrefs.server(ctx);
-        String token = AppPrefs.token(ctx);
+    private static JSONObject request(String base, String token, String method, String path, JSONObject body) throws Exception {
         if (base == null || base.trim().isEmpty()) throw new Exception("请先设置服务器地址");
         String url = base.replaceAll("/+$", "") + path;
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setInstanceFollowRedirects(false);
         conn.setRequestMethod(method);
         conn.setConnectTimeout(8000);
         conn.setReadTimeout(10000);
@@ -203,17 +219,20 @@ public final class CompanionWindowState {
             byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
         }
-        int code = conn.getResponseCode();
-        InputStream input = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        if (input != null) {
-            byte[] buf = new byte[2048];
-            int n;
-            while ((n = input.read(buf)) > 0) bytes.write(buf, 0, n);
-        }
-        String text = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-        if (code >= 400) throw new Exception("HTTP " + code + " " + clip(text, 100));
-        return text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+        try {
+            int code = conn.getResponseCode();
+            InputStream input = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            if (input != null) {
+                byte[] buf = new byte[2048];
+                int n;
+                while ((n = input.read(buf)) > 0) bytes.write(buf, 0, n);
+            }
+            String text = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            if (code == 409) throw new Exception("revision_conflict");
+            if (code < 200 || code >= 300) throw new java.io.IOException();
+            return text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+        } finally { conn.disconnect(); }
     }
 
     private static String clip(String value, int limit) {
