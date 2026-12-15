@@ -89,9 +89,11 @@ class Doorbell:
           ("INSERT INTO peeper_chat_rounds(lease_token,device_id,started_at,lease_until) VALUES(?,?,?,?)",(lease,self.device,now,now+600)),
           ("""UPDATE doorbell_events SET status='processing',lease_token=?,lease_until=?
             WHERE (channel_id,message_ts) IN (SELECT channel_id,message_ts FROM doorbell_events
-            WHERE COALESCE(source_transport,'')!='autonomy' AND expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?))
-            ORDER BY CASE WHEN source_transport='free' THEN 0 ELSE 1 END,created_at LIMIT 5)
-            AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<?)) RETURNING *""",(lease,now+600,now,now,now)),
+            WHERE COALESCE(source_transport,'')!='autonomy' AND COALESCE(action,'')!='free_activity'
+            AND expires_at>? AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<=?))
+            ORDER BY CASE WHEN source_transport='free' OR event_type='casual_random_candidate' THEN 1 ELSE 0 END,
+              expires_at,created_at LIMIT 5)
+            AND notification_attempted_at IS NULL AND (status='pending' OR (status='processing' AND lease_until<=?)) RETURNING *""",(lease,now+600,now,now,now)),
           ("""INSERT INTO peeper_chat_claims(lease_token,event_id,claimed_at,event_expires_at)
             SELECT ?,event_id,?,expires_at FROM doorbell_events WHERE lease_token=? AND status='processing'""",(lease,now,lease)),
           # Claim and close atomically. No explicit complete call is counted here.
@@ -111,6 +113,7 @@ class Doorbell:
         # Only public settlement facts. Never return leases, notification content or event payloads.
         rows=self.store.query("""SELECT r.started_at,r.lease_until,r.status,r.completed_at,r.error_code,
           r.completion_attempts,COUNT(c.event_id) AS claimed,
+          COALESCE(SUM(c.decision_attempts),0) AS decision_attempts,
           COUNT(CASE WHEN c.settled_status='silent' THEN 1 END) AS silent,
           COUNT(CASE WHEN c.settled_status='sent' THEN 1 END) AS sent
           FROM peeper_chat_rounds r LEFT JOIN peeper_chat_claims c ON c.lease_token=r.lease_token
@@ -171,7 +174,9 @@ class Doorbell:
                 return {'ok':True,'settled':True,'duplicate':True,'notification_queued':False,'reason':event[0]['outcome']}
             if existing and event and event[0]['lease_token']==lease and existing[0]['status'] in ('queued','delivered'):
                 self.decision(event_id,lease,'send','already_queued',now,'sent')
-                return {'ok':True,'duplicate':True,'message':existing[0]['message'],'notification_queued':False,'queue_confirmed':True,'contact_key':'peeper-doorbell:'+event_id}
+                return {'ok':True,'duplicate':True,'message':existing[0]['message'],'notification_queued':False,
+                        'queue_confirmed':True,'command_id':existing[0]['command_id'],
+                        'contact_key':'peeper-doorbell:'+event_id,'contact_recorded':bool(existing[0]['contact_recorded'])}
             code=self.rejection(event_id,lease,now)
             if existing and event and event[0]['lease_token']==lease:
                 code='notification_queue_uncertain' if existing[0]['status']=='uncertain' else 'send_in_progress_or_failed'
@@ -183,12 +188,12 @@ class Doorbell:
         try:
             self.queue_command(cmd)
         except Exception:
-            self.store.batch([("UPDATE peeper_chat_messages SET status='uncertain' WHERE event_id=?",(event_id,)),
-              ("UPDATE doorbell_events SET status='uncertain',completed_at=?,outcome='notification_queue_uncertain' WHERE event_id=?",(now,event_id))])
+            self.store.batch([("UPDATE peeper_chat_messages SET status='uncertain' WHERE event_id=? AND status='sending'",(event_id,)),
+              ("UPDATE doorbell_events SET status='uncertain',completed_at=?,outcome='notification_queue_uncertain' WHERE event_id=? AND status='sending'",(now,event_id))])
             self.decision(event_id,lease,'send','notification_queue_uncertain',now,'uncertain')
             raise
         self.store.batch([("UPDATE peeper_chat_messages SET status='queued' WHERE event_id=? AND status='sending'",(event_id,)),
-          ("UPDATE doorbell_events SET status='sent',completed_at=?,outcome='notification_queued' WHERE event_id=? AND lease_token=?",(now,event_id,lease))])
+          ("UPDATE doorbell_events SET status='sent',completed_at=?,outcome='notification_queued' WHERE event_id=? AND lease_token=? AND status='sending'",(now,event_id,lease))])
         self.decision(event_id,lease,'send','notification_queued',now,'sent')
         return {'ok':True,'notification_queued':True,'command_id':command_id,'message':message,'contact_key':'peeper-doorbell:'+event_id,'reason_type':kind,'quiet_supported':False}
 
@@ -273,7 +278,27 @@ class Doorbell:
         return {'ok':True,'business_success':True,'duplicate':False,'lease_token':lease,'settled_events':len(claims),'faults_reset':bool(result[1])}
 
     def phone_report(self, command_id, ok, result):
-        self.store.query('UPDATE peeper_chat_messages SET status=?,phone_result=? WHERE command_id=?',('delivered' if ok else 'failed',str(result)[:1000],command_id))
+        # A positive phone receipt can confirm an already queued command even
+        # if the original settlement write was lost. Never enqueue here.
+        if not ok:
+            self.store.query("UPDATE peeper_chat_messages SET status='failed',phone_result=? WHERE command_id=? AND status<>'delivered'",
+                             (str(result)[:1000],command_id))
+            return
+        now=int(self.clock())
+        self.store.batch([
+          ("UPDATE peeper_chat_messages SET status='delivered',phone_result=? WHERE command_id=? AND status<>'delivered'",
+           (str(result)[:1000],command_id)),
+          ("""UPDATE doorbell_events SET status='sent',completed_at=?,outcome='notification_queued'
+            WHERE status IN ('sending','uncertain') AND notification_attempted_at IS NOT NULL AND device_id=?
+            AND event_id IN (SELECT event_id FROM peeper_chat_messages WHERE command_id=? AND status='delivered')""",
+           (now,self.device,command_id)),
+          ("""UPDATE peeper_chat_claims SET settled_status='sent'
+            WHERE (event_id,lease_token) IN (
+              SELECT e.event_id,e.lease_token FROM doorbell_events e
+              JOIN peeper_chat_messages m ON m.event_id=e.event_id
+              WHERE m.command_id=? AND m.status='delivered' AND e.status='sent' AND e.device_id=?)""",
+           (command_id,self.device)),
+        ])
 
     def fault(self,lease=None):
         round=self.resolve_round(lease)
