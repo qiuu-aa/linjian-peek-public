@@ -378,7 +378,8 @@ public class LifeActivity extends Activity {
         if (review != null) return review.optJSONObject("recent");
         for (int i = 0; entries != null && i < entries.length(); i++) {
             JSONObject entry = entries.optJSONObject(i);
-            if (isVisibleExperience(entry)) return entry;
+            // Keep the top card about something the reader can actually read.
+            if (isVisibleExperience(entry) && (!isContact(entry) || !contactBody(entry).isEmpty())) return entry;
         }
         return null;
     }
@@ -403,13 +404,17 @@ public class LifeActivity extends Activity {
         return "陪伴";
     }
 
+    private static String contactBody(JSONObject entry) {
+        // Only the authenticated Palm view can supply a confirmed message.
+        String body = entry.isNull("verified_contact_message") ? "" : entry.optString("verified_contact_message", "");
+        return body.trim().isEmpty() ? "" : body;
+    }
+
     private String episodeText(JSONObject entry) {
         if (!isContact(entry)) return readable(entry.optString("activity_note", ""));
-        String body = entry.optString("verified_contact_message", "");
-        // This field only comes from the authenticated Palm view with a phone acknowledgement.
-        if (!body.trim().isEmpty()) return body;
-        return "早安".equals(contactLabel(entry)) ? "一次早安的记录，原话暂不可见。"
-            : "一次陪伴的记录，原话暂不可见。";
+        String body = contactBody(entry);
+        if (!body.isEmpty()) return body;
+        return "早安".equals(contactLabel(entry)) ? "一声早安。" : "一条留言。";
     }
 
     private void renderRecent() {
@@ -1079,7 +1084,8 @@ public class LifeActivity extends Activity {
             if (!extra.isEmpty() && !extra.equals(note)) detail.addView(text(extra, 14, false), spacing(9));
             if (!isContact(record)) addEpisodeDetails(detail, record);
         }
-        showDetail(lifeTime(entry.optString("occurred_at")) + (entry.has("source") ? " · " + sourceLabel(entry.optString("source")) : ""), detail);
+        String label = isContact(entry) ? contactLabel(entry) : entry.has("source") ? sourceLabel(entry.optString("source")) : "";
+        showDetail(lifeTime(entry.optString("occurred_at")) + (label.isEmpty() ? "" : " · " + label), detail);
     }
 
     private void addEpisodeDetails(LinearLayout detail, JSONObject entry) {
