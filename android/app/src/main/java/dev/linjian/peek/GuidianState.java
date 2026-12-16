@@ -19,7 +19,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
 
-/** 掌心窗 · 归电：只存连接状态，不读取聊天内容。 */
+/** 先生的小口袋 · 归电：只存连接状态，不读取聊天内容。 */
 public class GuidianState {
     public static final String KEY_ENABLED = "guidian_enabled";
     public static final String KEY_ALLOW_REMOTE = "guidian_allow_remote";
@@ -384,7 +384,7 @@ public class GuidianState {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "掌心窗归电", NotificationManager.IMPORTANCE_HIGH);
+                NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "先生的小口袋归电", NotificationManager.IMPORTANCE_HIGH);
                 channel.setDescription(AppPrefs.companionName(ctx) + "的来电式全屏提醒");
                 channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 channel.enableVibration(true);
@@ -397,7 +397,7 @@ public class GuidianState {
             Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(ctx, CHANNEL_ID) : new Notification.Builder(ctx);
             Notification n = b.setContentTitle(AppPrefs.companionName(ctx) + "来电")
                     .setContentText(prompt)
-                    .setSmallIcon(android.R.drawable.sym_call_incoming)
+                    .setSmallIcon(R.drawable.ic_pocket_status)
                     .setContentIntent(fullPi)
                     .setFullScreenIntent(fullPi, prefs(ctx).getBoolean(KEY_FULLSCREEN, true))
                     .setCategory(Notification.CATEGORY_CALL)
