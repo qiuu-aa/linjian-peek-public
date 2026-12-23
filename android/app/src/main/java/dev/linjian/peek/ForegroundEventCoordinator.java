@@ -44,7 +44,6 @@ public final class ForegroundEventCoordinator {
     private static boolean longSessionEmitted = false;
     private static long shoppingStartedAt = 0;
     private static boolean shoppingEmitted = false;
-    private static String returnCandidatePackage = "";
     private static long lateNightSessionStartedAt = 0;
     private static int lateNightStage = 0;
     private static BroadcastReceiver screenReceiver;
@@ -109,7 +108,7 @@ public final class ForegroundEventCoordinator {
                 SharedPreferences prefs = AppPrefs.get(ctx);
                 long previousActivityAt = prefs.getLong(KEY_LAST_ACTIVITY_AT, 0);
                 prefs.edit().putLong(KEY_LAST_ACTIVITY_AT, now).apply();
-                scheduleReturnCandidate(ctx, pkg, previousActivityAt, now, lifecycleGeneration);
+                scheduleReturnCandidate(ctx, previousActivityAt, now, lifecycleGeneration);
                 maybeEmitMealCandidate(ctx, pkg, now);
                 maybeEmitLongSession(ctx, pkg, now);
                 maybeEmitShopping(ctx, now);
@@ -122,7 +121,7 @@ public final class ForegroundEventCoordinator {
                 SharedPreferences prefs = AppPrefs.get(ctx);
                 long previousActivityAt = prefs.getLong(KEY_LAST_ACTIVITY_AT, 0);
                 prefs.edit().putLong(KEY_LAST_ACTIVITY_AT, now).apply();
-                scheduleReturnCandidate(ctx, pkg, previousActivityAt, now, lifecycleGeneration);
+                scheduleReturnCandidate(ctx, previousActivityAt, now, lifecycleGeneration);
                 maybeEmitMealCandidate(ctx, pkg, now);
                 scheduleLateNightCandidate(ctx, pkg, now, lifecycleGeneration);
                 ActivityEventStore.logRule(ctx, "cancelled_return_to_origin", "app_open", pkg);
@@ -199,7 +198,7 @@ public final class ForegroundEventCoordinator {
         longSessionEmitted = false;
         scheduleLongSession(ctx, pkg, lifecycleGeneration);
         updateShoppingSession(ctx, pkg, now, lifecycleGeneration);
-        scheduleReturnCandidate(ctx, pkg, previousActivityAt, now, lifecycleGeneration);
+        scheduleReturnCandidate(ctx, previousActivityAt, now, lifecycleGeneration);
         scheduleLateNightCandidate(ctx, pkg, now, lifecycleGeneration);
         maybeEmitMealCandidate(ctx, pkg, now);
     }
@@ -234,12 +233,9 @@ public final class ForegroundEventCoordinator {
         HANDLER.postDelayed(shoppingRunnable, AppPrefs.shoppingMinimumMs(ctx));
     }
 
-    private static void scheduleReturnCandidate(Context ctx, String pkg, long previousAt, long now, int generation) {
-        if (returnRunnable != null && pkg.equals(returnCandidatePackage)) return;
-        if (returnRunnable != null) HANDLER.removeCallbacks(returnRunnable);
-        returnRunnable = null;
-        returnCandidatePackage = "";
-        if (previousAt <= 0) return;
+    private static void scheduleReturnCandidate(Context ctx, long previousAt, long now, int generation) {
+        // A real app switch during the two-minute wake window is still activity.
+        if (returnRunnable != null || previousAt <= 0) return;
         int minute = minuteOfDay(now);
         String type = CandidateTimePolicy.returnCandidateType(minute, now - previousAt,
                 AppPrefs.morningInactiveMs(ctx), AppPrefs.afternoonInactiveMs(ctx));
@@ -247,7 +243,7 @@ public final class ForegroundEventCoordinator {
         String day = dayId(now);
         String dayKey = "morning_return_candidate".equals(type) ? KEY_MORNING_DAY : KEY_AFTERNOON_DAY;
         if (day.equals(AppPrefs.get(ctx).getString(dayKey, ""))) return;
-        scheduleReturnEmission(pkg, type, dayKey, day, Math.max(1, (now - previousAt) / 1000L), generation,
+        scheduleReturnEmission(type, dayKey, day, Math.max(1, (now - previousAt) / 1000L), generation,
                 EventPolicyConfig.minutes(EventPolicyConfig.RETURN_SUSTAINED_MINUTES));
     }
 
@@ -364,25 +360,24 @@ public final class ForegroundEventCoordinator {
             scheduleLateNightCandidate(ctx, pkg, now, lifecycleGeneration);
         } catch (Exception ignored) { }
     }
-    private static void scheduleReturnEmission(String pkg, String type, String dayKey, String day,
+    private static void scheduleReturnEmission(String type, String dayKey, String day,
                                                long inactiveSeconds, int generation, long delayMs) {
-        returnCandidatePackage = pkg;
         returnRunnable = () -> {
             synchronized (LOCK) {
                 returnRunnable = null;
-                returnCandidatePackage = "";
-                if (appContext == null || generation != lifecycleGeneration || !pkg.equals(activePackage)) return;
+                if (appContext == null || generation != lifecycleGeneration || activePackage.isEmpty()
+                        || !isDeviceInteractive(appContext)) return;
                 try {
                     boolean emitted = ActivityEventStore.emitCandidate(appContext, new JSONObject()
                             .put("source", "phone").put("type", type)
-                            .put("title", "长时间无活动后重新活跃").put("package_name", pkg)
+                            .put("title", "长时间无活动后重新活跃").put("package_name", activePackage)
                             .put("action", "sustained_activity_resumed").put("status", "completed")
                             .put("metadata_json", new JSONObject().put("inactive_seconds", inactiveSeconds)), false);
                     if (emitted) AppPrefs.get(appContext).edit().putString(dayKey, day).apply();
                     else if (type.equals(CandidateTimePolicy.returnCandidateType(minuteOfDay(System.currentTimeMillis()),
                             EventPolicyConfig.minutes(24 * 60), AppPrefs.morningInactiveMs(appContext),
                             AppPrefs.afternoonInactiveMs(appContext)))) {
-                        scheduleReturnEmission(pkg, type, dayKey, day, inactiveSeconds, generation,
+                        scheduleReturnEmission(type, dayKey, day, inactiveSeconds, generation,
                                 Math.max(60_000L, AppPrefs.globalCandidateCooldownMs(appContext)));
                     }
                 } catch (Exception ignored) { }
@@ -398,7 +393,6 @@ public final class ForegroundEventCoordinator {
         if (returnRunnable != null) HANDLER.removeCallbacks(returnRunnable);
         clearLateNight();
         mergeRunnable = null; longSessionRunnable = null; shoppingRunnable = null; returnRunnable = null;
-        returnCandidatePackage = "";
     }
     private static void clearShopping() {
         if (shoppingRunnable != null) HANDLER.removeCallbacks(shoppingRunnable);

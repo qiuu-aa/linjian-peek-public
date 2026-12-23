@@ -91,8 +91,6 @@ public class ScreenshotService extends AccessibilityService {
     @Override public void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
-        CasualRandomKnockScheduler.resetForeground();
-        CasualRandomKnockScheduler.initialize(this);
         ForegroundEventCoordinator.onServiceConnected(this);
         NowState.start(this);
         DebugState.append(this, "无障碍服务已连接：截图/读屏/节点坐标/活动轨迹/远程息屏/专注模式可用 v" + AppPrefs.APP_VERSION_NAME);
@@ -116,7 +114,6 @@ public class ScreenshotService extends AccessibilityService {
                 || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                 || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || t == AccessibilityEvent.TYPE_VIEW_SCROLLED)) {
-            CasualRandomKnockScheduler.onForeground(this);
             AppGate.onForegroundPackage(this, pkg.toString());
         }
     }
@@ -126,7 +123,6 @@ public class ScreenshotService extends AccessibilityService {
         ForegroundEventCoordinator.onServiceDisconnected(this);
         DebugState.append(this, reason);
         instance = null;
-        CasualRandomKnockScheduler.resetForeground();
         currentPackage = "";
         screenText = "";
         screenNodesJson = "[]";

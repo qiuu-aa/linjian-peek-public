@@ -320,6 +320,9 @@ class Events:
             return False
         metadata = event.get("metadata_json") or {}
         metadata = metadata if isinstance(metadata, dict) else {}
+        seconds = metadata.get("session_seconds")
+        if event.get("type") == "long_app_session_candidate" and type(seconds) is int and seconds > 0:
+            metadata = dict(metadata, session_minutes=seconds // 60)
         if metadata.get("local_only"):
             return False
         now = time.time()

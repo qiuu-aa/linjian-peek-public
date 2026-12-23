@@ -22,7 +22,7 @@ class ChatRoundTests(unittest.TestCase):
         self.store=Store(str(Path(self.tmp.name)/'queue.sqlite'));self.store.migrate()
         self.now=datetime(2026,12,8,1,47,tzinfo=TZ).timestamp()
         self.commands=[]
-        self.d=Doorbell(self.store,self.commands.append,clock=lambda:self.now,draw=lambda:999999)
+        self.d=Doorbell(self.store,self.commands.append,clock=lambda:self.now,hourly=False)
     def tearDown(self):self.tmp.cleanup()
 
     def phone(self,stage=2,expiry=900):
@@ -201,7 +201,7 @@ class ChatRoundTests(unittest.TestCase):
 
     def test_round_receipts_survive_restart_and_legacy_complete_is_only_unambiguous(self):
         event=self.phone();r=self.d.begin()
-        restarted=Doorbell(Store(self.store.path),self.commands.append,clock=lambda:self.now,draw=lambda:999999)
+        restarted=Doorbell(Store(self.store.path),self.commands.append,clock=lambda:self.now,hourly=False)
         self.assertFalse(restarted.rpc('chat_doorbell_complete',{})['ok'])
         self.assertTrue(restarted.silent(event,r['lease_token'],'restart decision')['ok'])
         self.assertTrue(restarted.rpc('chat_doorbell_complete',{})['ok'])
@@ -289,7 +289,7 @@ class HTTPCompletionTests(unittest.TestCase):
         from server import linjian_server
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ,{'LINJIAN_DATA_DIR':directory,'LINJIAN_TOKEN':'isolated-round-token','MCP_EVENTS_ENABLED':'false'}):
             state=linjian_server.State();store=Store(str(Path(directory)/'queue.sqlite'));store.migrate()
-            state.chat_doorbell=Doorbell(store,state.queue_chat_notification,draw=lambda:999999)
+            state.chat_doorbell=Doorbell(store,state.queue_chat_notification,hourly=False)
             state.chat_doorbell.free("hour:fixture","hourly_random",int(time.time()),int(time.time())+900)
             state.chat_doorbell_storage_failures=2
             handler=type('RoundHandler',(linjian_server.Handler,),{'state':state,'log_message':lambda *_:None})

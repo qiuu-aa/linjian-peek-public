@@ -22,7 +22,7 @@ class CompanionChronicleTest(unittest.TestCase):
             store = GuardedStore(str(Path(directory) / 'events.sqlite'))
             store.migrate()
             queued = []
-            bell = Doorbell(store, queued.append, device='fixture-phone', draw=lambda: 999999)
+            bell = Doorbell(store, queued.append, device='fixture-phone', hourly=False)
             now = int(time.time())
             first = bell.free('chronicle:one','hourly_random',now,now+900)
             second = bell.free('chronicle:two','hourly_random',now,now+900)

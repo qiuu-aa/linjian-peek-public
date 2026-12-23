@@ -1,10 +1,8 @@
-"""Deterministic free-message planning and the existing Chat doorbell queue API."""
+"""Hourly contact opportunities and Chat doorbell queue."""
 import json
-import secrets
-import threading
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -18,16 +16,14 @@ TIMELY_CANDIDATES = {'meal_window_candidate', 'long_app_session_candidate',
 
 TZ = ZoneInfo('Asia/Shanghai')
 SCHEMA = [
-    "CREATE TABLE IF NOT EXISTS peeper_free_draws (slot TEXT PRIMARY KEY,day TEXT NOT NULL,roll INTEGER NOT NULL,selected INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS peeper_chat_messages (event_id TEXT PRIMARY KEY,command_id TEXT NOT NULL UNIQUE,message TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL,status TEXT NOT NULL,phone_result TEXT,contact_recorded INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS peeper_chat_faults (key TEXT PRIMARY KEY,count INTEGER NOT NULL DEFAULT 0,alerted INTEGER NOT NULL DEFAULT 0,last_at INTEGER NOT NULL)",
 ]
 
 class Doorbell:
-    def __init__(self, store, queue_command, device='android-phone', clock=time.time, draw=None):
+    def __init__(self, store, queue_command, device='android-phone', clock=time.time, hourly=True):
         self.store, self.queue_command, self.device = store, queue_command, device
-        self.clock, self.draw = clock, draw or (lambda: secrets.randbelow(1000000))
-        self.stop = threading.Event()
+        self.clock, self.hourly = clock, hourly
         self.store.batch([(sql, ()) for sql in SCHEMA])
 
     def free(self, key, reason, now, expiry):
@@ -41,37 +37,13 @@ class Doorbell:
         return event_id
 
     def plan(self):
+        if not self.hourly:
+            return
         now = int(self.clock())
-        local = datetime.fromtimestamp(now,TZ)
-        # Match the existing hourly fallback's minute, including a delayed run.
-        slot_time = local.replace(minute=41,second=0,microsecond=0)
-        if local < slot_time: slot_time -= timedelta(hours=1)
-        day = local.date().isoformat()
-        end = int((local.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)).timestamp())
-        if slot_time.date() != local.date(): return
-        slot = slot_time.strftime('%Y-%m-%dT%H')
-        selected = self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?', (slot,))
-        if not selected:
-            roll = self.draw()
-            selected = self.store.query(
-                "INSERT INTO peeper_free_draws(slot,day,roll,selected) VALUES(?,?,?,?) ON CONFLICT DO NOTHING RETURNING slot,roll,selected",
-                (slot, day, roll, int(roll < 200000)),
-            )
-            if not selected:  # Another planner committed this hour's draw.
-                selected = self.store.query('SELECT selected FROM peeper_free_draws WHERE slot=?', (slot,))
-        if selected and selected[0]['selected']:
-            self.free('hour:'+slot,'hourly_random',now,end)
-
-    def run(self):
-        while not self.stop.is_set():
-            try:
-                self.plan()
-                local=datetime.fromtimestamp(self.clock(),TZ)
-                deadline=local.replace(minute=41,second=0,microsecond=0)
-                if deadline<=local: deadline+=timedelta(hours=1)
-                delay=max(1,deadline.timestamp()-self.clock())
-            except Exception: delay=60
-            self.stop.wait(delay)
+        local = datetime.fromtimestamp(now, TZ)
+        # One opportunity per local hour, even if phone and timer wake us together.
+        slot = local.strftime('%Y-%m-%dT%H')
+        self.free('hour:'+slot, 'hourly_check', now, now+3600)
 
     def reset_if_completed(self,lease,completion_key,now):
         return ("""INSERT INTO peeper_chat_faults(key,count,alerted,last_at) SELECT 'execution',0,0,? WHERE EXISTS
@@ -127,6 +99,8 @@ class Doorbell:
     def contact_kind(self, event, requested, now):
         # Never grant a reminder exception solely on a caller-supplied label.
         kind = event['event_type']
+        if event['action'] == 'hourly_check' and requested == 'morning' and 6 <= datetime.fromtimestamp(now,TZ).hour < 12:
+            return 'morning'
         if event['source_transport'] == 'free' or kind == 'casual_random_candidate':
             return 'free_chat'
         if kind == 'late_night_active_candidate' or kind in IMPORTANT_PHONE_TYPES:
@@ -145,6 +119,14 @@ class Doorbell:
         self.decision(event_id,lease,'send','received',now,is_call=True)
         events = self.store.query('SELECT * FROM doorbell_events WHERE event_id=?',(event_id,))
         kind = self.contact_kind(events[0],reason_type,now) if events else 'free_chat'
+        if kind == 'morning':
+            today = datetime.fromtimestamp(now,TZ).date()
+            recent = self.store.query('SELECT * FROM peeper_chat_messages ORDER BY created_at DESC LIMIT 10')
+            if any(row['reason']=='morning' and row['status']!='failed'
+                   and datetime.fromtimestamp(row['created_at'],TZ).date()==today
+                   and row['event_id']!=event_id for row in recent):
+                result = self.silent(event_id, lease, 'morning_already_sent')
+                return {**result, 'settled':result['ok'], 'notification_queued':False}
         # D1 batch is transactional. Reserve before the external queue call so two
         # different leases cannot both observe an empty interval.
         blocked, _, inserted = self.store.batch([
@@ -332,7 +314,7 @@ class Doorbell:
             rows=self.store.query("UPDATE peeper_chat_messages SET contact_recorded=1 WHERE event_id=? AND status IN ('queued','delivered') RETURNING event_id",(data['event_id'],))
             return {'ok':bool(rows)}
         if action=='chat_doorbell_status':
-            return {'ok':True,'messages':self.store.query('SELECT * FROM peeper_chat_messages ORDER BY created_at DESC LIMIT 10'),'draws':self.store.query('SELECT * FROM peeper_free_draws ORDER BY slot DESC LIMIT 5'),
+            return {'ok':True,'messages':self.store.query('SELECT * FROM peeper_chat_messages ORDER BY created_at DESC LIMIT 10'),'contact_mode':'context',
                     'round_settlement_supported':True,'rounds':self.store.query('SELECT * FROM peeper_chat_rounds WHERE device_id=? ORDER BY started_at DESC LIMIT 10',(self.device,)),
                     'claims':self.store.query('SELECT c.* FROM peeper_chat_claims c JOIN peeper_chat_rounds r ON r.lease_token=c.lease_token WHERE r.device_id=? ORDER BY c.claimed_at DESC LIMIT 50',(self.device,))}
         if action=='chat_doorbell_activity':

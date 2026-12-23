@@ -36,7 +36,7 @@ class AutonomyEventsTests(unittest.TestCase):
         self.assertFalse(callback['data']['notification_permission'])
         self.assertEqual(callback['data']['event_id'], event)
         commands = []
-        doorbell = Doorbell(self.store, commands.append, draw=lambda: 999999)
+        doorbell = Doorbell(self.store, commands.append, hourly=False)
         claim = doorbell.begin()
         self.assertNotIn(event, [e['event_id'] for e in claim['events']])
         self.assertEqual(claim['activity_opportunities'][0]['event_id'], event)

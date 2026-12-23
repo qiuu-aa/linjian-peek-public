@@ -120,13 +120,18 @@ public final class ActivityEventStore {
             }
         }
         long typeCooldown = typeCooldownMs(type);
-        long lastType = p.getLong(KEY_LAST_TYPE_PREFIX + safeKey(type), 0);
+        boolean longSession = "long_app_session_candidate".equals(type);
+        String typeKey = KEY_LAST_TYPE_PREFIX + safeKey(type);
+        if (longSession) typeKey += ":" + safeKey(input.optString("package_name", ""));
+        long lastType = p.getLong(typeKey, 0);
         if (!bypassCooldown && now - lastType < typeCooldown) {
             logRule(ctx, "suppressed_cooldown", type, "type");
             return false;
         }
+        boolean sharedCooldown = !bypassCooldown && !longSession && !"app_open".equals(type)
+                && !"morning_return_candidate".equals(type);
         long lastGlobal = p.getLong(KEY_LAST_GLOBAL_EMIT, 0);
-        if (!bypassCooldown && now - lastGlobal < AppPrefs.globalCandidateCooldownMs(ctx)) {
+        if (sharedCooldown && now - lastGlobal < AppPrefs.globalCandidateCooldownMs(ctx)) {
             logRule(ctx, "suppressed_cooldown", type, "global");
             return false;
         }
@@ -135,8 +140,8 @@ public final class ActivityEventStore {
             input.put("metadata_json", metadata);
         } catch (Exception ignored) { }
         add(ctx, input, true);
-        SharedPreferences.Editor edit = p.edit().putLong(KEY_LAST_TYPE_PREFIX + safeKey(type), now);
-        if (!bypassCooldown) edit.putLong(KEY_LAST_GLOBAL_EMIT, now);
+        SharedPreferences.Editor edit = p.edit().putLong(typeKey, now);
+        if (sharedCooldown) edit.putLong(KEY_LAST_GLOBAL_EMIT, now);
         if (!correlation.isEmpty()) edit.putLong(KEY_LAST_CORRELATION_PREFIX + safeKey(correlation), now);
         edit.apply();
         logRule(ctx, "emitted_candidate", type, input.optString("package_name", ""));
@@ -246,17 +251,11 @@ public final class ActivityEventStore {
         if (base == null || base.trim().isEmpty() || token == null || token.trim().isEmpty()) return;
         new Thread(() -> {
             try {
-                if ("casual_random_knock".equals(event.optString("action"))
-                        && !CasualRandomKnockScheduler.canUploadNow(ctx, event)) {
-                    DebugState.append(ctx, "随机敲敲：发送前条件变化，跳过且不补发");
-                    return;
-                }
                 HttpURLConnection c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/activity/events").openConnection();
                 c.setRequestMethod("POST"); c.setConnectTimeout(7000); c.setReadTimeout(7000); c.setDoOutput(true);
                 c.setRequestProperty("X-Auth-Token", token); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 try (OutputStream out = c.getOutputStream()) { out.write(event.toString().getBytes(StandardCharsets.UTF_8)); }
-                int response = c.getResponseCode();
-                if (response == 200 || response == 201) CasualRandomKnockScheduler.recordSuccessfulEvent(ctx, event);
+                c.getResponseCode();
                 c.disconnect();
             } catch (Exception ignored) { }
         }, "activity-event-upload").start();

@@ -44,7 +44,7 @@ class StoragePermissionTests(unittest.TestCase):
             self.assertTrue(events.deliver_once())
             self.assertEqual(calls[0]['data']['event_id'], event_id)
             commands = []
-            doorbell = Doorbell(store, commands.append, draw=lambda: 999999)
+            doorbell = Doorbell(store, commands.append, hourly=False)
             empty=doorbell.begin()
             self.assertTrue(empty['round_completed'])
             self.assertEqual(empty['activity_opportunities'][0]['event_id'],event_id)

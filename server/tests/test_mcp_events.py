@@ -296,7 +296,7 @@ class BackendHTTPTests(unittest.TestCase):
             store.migrate()
             receiver = Receiver()
             state.mcp_events = Events(store, "owner", transport=receiver)
-            state.chat_doorbell = Doorbell(store, state.queue_chat_notification, draw=lambda: 999999)
+            state.chat_doorbell = Doorbell(store, state.queue_chat_notification, hourly=False)
             handler = type("TestHandler", (linjian_server.Handler,), {"state": state, "log_message": lambda *_: None})
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
             thread = threading.Thread(target=server.serve_forever, daemon=True)

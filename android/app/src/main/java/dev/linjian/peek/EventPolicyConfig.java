@@ -21,7 +21,7 @@ public final class EventPolicyConfig {
     public static final int LATE_NIGHT_REPEAT_MINUTES = 30;
 
     public static final int MORNING_START_MINUTE = 6 * 60;
-    public static final int MORNING_END_MINUTE = 11 * 60;
+    public static final int MORNING_END_MINUTE = 12 * 60;
     public static final int AFTERNOON_START_MINUTE = 13 * 60;
     public static final int AFTERNOON_END_MINUTE = 18 * 60;
     public static final int LATE_NIGHT_START_MINUTE = 23 * 60 + 30;

@@ -12,20 +12,13 @@ class DoorbellTests(unittest.TestCase):
         self.store=Store(str(Path(self.tmp.name)/'queue.sqlite')); self.store.migrate()
         self.now=datetime(2026,12,3,11,45,tzinfo=TZ).timestamp()
         self.commands=[]
-        self.d=Doorbell(self.store,self.commands.append,clock=lambda:self.now,draw=lambda:199999)
+        self.d=Doorbell(self.store,self.commands.append,clock=lambda:self.now)
     def tearDown(self): self.tmp.cleanup()
-    def test_random_boundary_and_restart_dedupe(self):
+    def test_hourly_check_is_optional_and_deduplicated(self):
         self.d.plan(); self.d.plan()
-        self.assertEqual(len(self.store.query('SELECT * FROM peeper_free_draws')),1)
-        self.assertEqual(len(self.store.query('SELECT * FROM doorbell_events')),1)
-        self.d.draw=lambda:999999
-        self.d.plan()
-        self.assertEqual(self.store.query('SELECT roll FROM peeper_free_draws')[0]['roll'],199999)
-        self.now+=3600;self.d.draw=lambda:200000;self.d.plan()
-        self.assertEqual(len(self.store.query('SELECT * FROM doorbell_events')),1)
-    def test_silent_days_never_force_a_message(self):
-        self.d.draw=lambda:999999;self.d.plan();self.now+=86400;self.d.plan()
-        self.assertEqual(self.d.begin()['events'],[])
+        self.now+=3600; self.d.plan()
+        self.assertEqual(len(self.store.query('SELECT * FROM doorbell_events')),2)
+        self.assertEqual(self.commands,[])
     def test_concurrent_claim_and_send_once(self):
         with ThreadPoolExecutor(2) as pool: runs=list(pool.map(lambda _:self.d.begin(),range(2)))
         self.assertEqual(sum(len(r['events']) for r in runs),1)
