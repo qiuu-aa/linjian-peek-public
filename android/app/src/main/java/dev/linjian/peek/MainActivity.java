@@ -246,31 +246,7 @@ public class MainActivity extends Activity {
             privacy.addView(body("行动记录只展示脱敏摘要；今日轨迹不记录普通滑动、输入内容或屏幕文字。", 12));
 
 
-            LinearLayout randomSettings = cardColumn();
-            randomSettings.setTag("dynamic_casual_random");
-            randomSettings.addView(title("日常随机敲敲", 15));
-            CheckBox randomEnabled = new CheckBox(this);
-            randomEnabled.setText("允许日常随机敲敲");
-            randomEnabled.setTextSize(11);
-            randomEnabled.setChecked(AppPrefs.get(this).getBoolean(AppPrefs.KEY_CASUAL_RANDOM_ENABLED, true));
-            randomSettings.addView(randomEnabled);
-            Button randomCount = actionButton("每日次数：" + AppPrefs.casualRandomCount(this) + " 次  ›", false);
-            randomCount.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("每日次数")
-                    .setSingleChoiceItems(new String[]{"1 次", "2 次", "3 次"}, AppPrefs.casualRandomCount(this) - 1,
-                            (dialog, which) -> {
-                                CasualRandomKnockScheduler.settingsChanged(this, randomEnabled.isChecked(), which + 1);
-                                randomCount.setText("每日次数：" + (which + 1) + " 次  ›");
-                                dialog.dismiss();
-                            }).show());
-            randomSettings.addView(randomCount);
-            randomSettings.addView(body("10:30–22:30，避开午晚饭与近期重要事件；条件不适合时安静跳过。", 9));
-            randomEnabled.setOnCheckedChangeListener((button, checked) -> {
-                CasualRandomKnockScheduler.settingsChanged(this, checked, AppPrefs.casualRandomCount(this));
-                randomCount.setEnabled(checked);
-            });
-            randomCount.setEnabled(randomEnabled.isChecked());
             LinearLayout contact = pageColumn();
-            contact.addView(randomSettings, marginBottom(10));
             LinearLayout safety = pageColumn();
             safety.addView(take(drawerAppGate));
             Button end = actionButton("结束当前专注", false);

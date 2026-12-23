@@ -17,6 +17,7 @@ public final class PackageClassifier {
             "com.android.keyguard", "com.android.dreams.basic", "com.android.dreams.phototable");
 
     private static final Set<String> HELPER_UI = set(
+            "com.vivo.smartmultiwindow", "com.vivo.daemonservice", "com.vivo.nightpearl", "com.vivo.globalanimation",
             "android", "com.android.intentresolver", "com.android.resolver", "com.android.documentsui",
             "com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.android.packageinstaller",
             "com.google.android.packageinstaller", "com.google.android.documentsui", "com.google.android.providers.media.module",

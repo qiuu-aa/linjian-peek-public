@@ -120,13 +120,18 @@ public final class ActivityEventStore {
             }
         }
         long typeCooldown = typeCooldownMs(type);
-        long lastType = p.getLong(KEY_LAST_TYPE_PREFIX + safeKey(type), 0);
+        boolean longSession = "long_app_session_candidate".equals(type);
+        String typeKey = KEY_LAST_TYPE_PREFIX + safeKey(type);
+        if (longSession) typeKey += ":" + safeKey(input.optString("package_name", ""));
+        long lastType = p.getLong(typeKey, 0);
         if (!bypassCooldown && now - lastType < typeCooldown) {
             logRule(ctx, "suppressed_cooldown", type, "type");
             return false;
         }
+        boolean sharedCooldown = !bypassCooldown && !longSession && !"app_open".equals(type)
+                && !"morning_return_candidate".equals(type);
         long lastGlobal = p.getLong(KEY_LAST_GLOBAL_EMIT, 0);
-        if (!bypassCooldown && now - lastGlobal < AppPrefs.globalCandidateCooldownMs(ctx)) {
+        if (sharedCooldown && now - lastGlobal < AppPrefs.globalCandidateCooldownMs(ctx)) {
             logRule(ctx, "suppressed_cooldown", type, "global");
             return false;
         }
@@ -135,8 +140,8 @@ public final class ActivityEventStore {
             input.put("metadata_json", metadata);
         } catch (Exception ignored) { }
         add(ctx, input, true);
-        SharedPreferences.Editor edit = p.edit().putLong(KEY_LAST_TYPE_PREFIX + safeKey(type), now);
-        if (!bypassCooldown) edit.putLong(KEY_LAST_GLOBAL_EMIT, now);
+        SharedPreferences.Editor edit = p.edit().putLong(typeKey, now);
+        if (sharedCooldown) edit.putLong(KEY_LAST_GLOBAL_EMIT, now);
         if (!correlation.isEmpty()) edit.putLong(KEY_LAST_CORRELATION_PREFIX + safeKey(correlation), now);
         edit.apply();
         logRule(ctx, "emitted_candidate", type, input.optString("package_name", ""));
@@ -261,11 +266,6 @@ public final class ActivityEventStore {
                     logRule(ctx, "upload_connection_changed", type, "");
                     return;
                 }
-                if ("casual_random_knock".equals(event.optString("action"))
-                        && !CasualRandomKnockScheduler.canUploadNow(ctx, event)) {
-                    DebugState.append(ctx, "随机敲敲：发送前条件变化，跳过且不补发");
-                    return;
-                }
                 if (expires > 0 && System.currentTimeMillis() >= expires) {
                     logRule(ctx, "upload_expired", type, "");
                     return;
@@ -280,7 +280,6 @@ public final class ActivityEventStore {
                     try (OutputStream out = c.getOutputStream()) { out.write(payload); }
                     response = c.getResponseCode();
                     if (response >= 200 && response < 300) {
-                        if (response == 200 || response == 201) CasualRandomKnockScheduler.recordSuccessfulEvent(ctx, event);
                         logRule(ctx, response == 202 ? "upload_filtered" : "upload_received", type, "");
                         return;
                     }

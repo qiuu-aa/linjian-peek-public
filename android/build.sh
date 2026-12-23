@@ -54,10 +54,10 @@ PYTEST
         sed -i -e 's/peek.lifetest"/peek.lifetest.review"/' -e '/android.permission.INTERNET/d' "$MANIFEST"
         APK="$PROJECT/Zhangxinchuang-life-review.apk"
     fi
-elif [ "${LIFE_CANDIDATE_BUILD:-0}" = "1" ]; then
+elif [ "${LIFE_CANDIDATE_BUILD:-1}" = "1" ]; then
     MANIFEST="$OUT/AndroidManifest.xml"
-    sed -e 's/versionCode="30904"/versionCode="40000"/' -e 's/versionName="0.3.9.4"/versionName="0.4.0-rc1"/' "$SRC/AndroidManifest.xml" > "$MANIFEST"
-    APK="$PROJECT/Pocket-candidate.apk"
+    sed -e 's/versionCode="30904"/versionCode="40002"/' -e 's/versionName="0.3.9.4"/versionName="0.4.0-rc2"/' "$SRC/AndroidManifest.xml" > "$MANIFEST"
+    APK="$PROJECT/Pocket-0.4.0-rc2.apk"
 fi
 
 echo "=== Compiling resources ==="

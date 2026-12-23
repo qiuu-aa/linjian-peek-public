@@ -13,8 +13,6 @@ public class AppPrefs {
     public static final String PREFS = "linjian_peek";
     public static final String APP_VERSION_NAME = BuildVersion.NAME;
     public static final int APP_VERSION_CODE = BuildVersion.CODE;
-    public static final String KEY_CASUAL_RANDOM_ENABLED = "casual_random_enabled";
-    public static final String KEY_CASUAL_RANDOM_COUNT = "casual_random_daily_count";
     public static final String KEY_SERVER = "server_url";
     public static final String KEY_TOKEN = "token";
     public static final String KEY_DEVICE = "device_id";
@@ -107,9 +105,6 @@ public class AppPrefs {
         return seconds * 1000L;
     }
 
-    public static int casualRandomCount(Context ctx) {
-        return CasualRandomKnockPolicy.clamp(get(ctx).getInt(KEY_CASUAL_RANDOM_COUNT, 1));
-    }
 
     public static long foregroundMergeMs(Context ctx) {
         return EventPolicyConfig.minutes(clamp(get(ctx).getInt(KEY_FOREGROUND_MERGE_MINUTES,
