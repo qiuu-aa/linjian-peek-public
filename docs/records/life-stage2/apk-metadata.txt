@@ -1,0 +1,3 @@
+package: name='dev.linjian.peek.lifetest' versionCode='30904' versionName='0.4.0-life-test' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+application-label:'掌心窗·生活测试'
+launchable-activity: name='dev.linjian.peek.LifeActivity'  label='' icon=''

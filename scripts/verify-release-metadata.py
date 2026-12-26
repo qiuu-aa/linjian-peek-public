@@ -53,7 +53,7 @@ def main() -> None:
     if update.get("latest_version_code") != version_code:
         fail("update.json latest_version_code does not match AndroidManifest.xml")
 
-    apk_name = f"Zhangxinchuang-public-v{version_name}.apk"
+    apk_name = f"Pocket-v{version_name}.apk"
     expected_url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{apk_name}"
     if update.get("apk_url") != expected_url:
         fail(f"apk_url must be {expected_url}")
@@ -68,7 +68,7 @@ def main() -> None:
         fail("MainActivity still depends on the upstream update source")
 
     build_script = BUILD_SCRIPT.read_text(encoding="utf-8")
-    if apk_name not in build_script:
+    if 'Pocket-v${VERSION}.apk' not in build_script:
         fail(f"android/build.sh does not produce {apk_name}")
 
     print(f"OK: version={version_name} code={version_code} tag={tag}")
