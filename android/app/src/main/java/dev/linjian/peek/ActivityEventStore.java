@@ -247,21 +247,31 @@ public final class ActivityEventStore {
     }
 
     private static void uploadAsync(Context ctx, JSONObject event) {
-        String base = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
-        String type = event.optString("type");
+        final String base = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
+        final String type = event.optString("type");
         if (base == null || base.trim().isEmpty() || token == null || token.trim().isEmpty()) {
             logRule(ctx, "upload_not_configured", type, "");
             return;
         }
-        // Reuse the original ID and timestamp so a lost response cannot produce a second event.
-        byte[] payload = event.toString().getBytes(StandardCharsets.UTF_8);
-        boolean retryable = "morning_return_candidate".equals(type)
-                || "late_night_active_candidate".equals(type) || "long_app_session_candidate".equals(type);
+        final byte[] payload = event.toString().getBytes(StandardCharsets.UTF_8);
+        final long started = android.os.SystemClock.elapsedRealtime();
+        final JSONObject meta = event.optJSONObject("metadata_json");
+        final long expires = meta == null ? 0 : meta.optLong("expires_at_ms", 0);
         new Thread(() -> {
-            for (int attempt = 0; attempt < 2; attempt++) {
-                if (!base.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) return;
+            final boolean retryable = CandidateUploadPolicy.isRetryableType(type)
+                    && (meta == null || meta.optString("correlation_id").isEmpty());
+            int response = 0;
+            for (int attempt = 0; attempt < (retryable ? 2 : 1); attempt++) {
+                if (!base.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) {
+                    logRule(ctx, "upload_connection_changed", type, "");
+                    return;
+                }
+                if (expires > 0 && System.currentTimeMillis() >= expires) {
+                    logRule(ctx, "upload_expired", type, "");
+                    return;
+                }
                 HttpURLConnection c = null;
-                int response = 0;
+                response = 0;
                 try {
                     c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/activity/events").openConnection();
                     c.setInstanceFollowRedirects(false);
@@ -273,22 +283,24 @@ public final class ActivityEventStore {
                         logRule(ctx, response == 202 ? "upload_filtered" : "upload_received", type, "");
                         return;
                     }
-                } catch (javax.net.ssl.SSLException | java.net.ProtocolException | RuntimeException invalid) {
+                } catch (javax.net.ssl.SSLException | java.net.ProtocolException invalidConnection) {
                     logRule(ctx, "upload_configuration_failed", type, "");
                     return;
-                } catch (java.io.IOException unavailable) {
-                    // A transient connection failure has no HTTP status.
+                } catch (java.io.IOException transientFailure) {
+                    // Same serialized event and ID on retry; no new candidate or notification.
+                } catch (RuntimeException failure) {
+                    logRule(ctx, "upload_configuration_failed", type, "");
+                    return;
                 } finally {
                     if (c != null) c.disconnect();
                 }
-                if (!retryable || attempt > 0 || !(response == 0 || response == 502 || response == 503 || response == 504)) {
-                    logRule(ctx, "upload_failed", type, response == 0 ? "network" : Integer.toString(response));
-                    return;
-                }
+                if (!CandidateUploadPolicy.mayRetry(retryable, attempt, response,
+                        android.os.SystemClock.elapsedRealtime() - started, System.currentTimeMillis(), expires)) break;
                 logRule(ctx, "upload_retry", type, "");
-                try { Thread.sleep(1500); }
+                try { Thread.sleep(1250); }
                 catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
             }
+            logRule(ctx, "upload_failed", type, response == 0 ? "network" : Integer.toString(response));
         }, "activity-event-upload").start();
     }
 
@@ -297,7 +309,7 @@ public final class ActivityEventStore {
         catch (Exception ignored) { return pkg; }
     }
     private static String titleForPackage(Context ctx, String pkg, String app) {
-        if (pkg.equals(ctx.getPackageName())) return "打开掌心窗";
+        if (pkg.equals(ctx.getPackageName())) return "打开先生的小口袋";
         return "打开" + (app == null || app.isEmpty() ? "应用" : app);
     }
     private static void hydrateLocalTime(JSONObject e) {

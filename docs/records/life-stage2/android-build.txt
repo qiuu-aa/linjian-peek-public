@@ -1,0 +1,37 @@
+=== Compiling resources ===
+=== Linking resources ===
+=== Compiling Java ===
+warning: [options] system modules path not set in conjunction with -source 11
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+1 warning
+=== Creating DEX ===
+=== Building APK ===
+
+zip error: Nothing to do! (app.tmp.apk)
+  adding: classes.dex (deflated 54%)
+=== Loading fixed PUBLIC signing key ===
+=== Aligning ===
+=== Signing public APK ===
+=== Verifying fixed public signature ===
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: OU=Open Source Release, O=Zhangxinchuang Public, CN=Zhangxinchuang Public Release
+Signer #1 certificate SHA-256 digest: aea75c9b2b5f5c42d56b72d4a69a79a38e1c57f27db021017be8656bc8f002fb
+Signer #1 certificate SHA-1 digest: 0adf4383e92eacbb77fa364afd085ed35be4a896
+Signer #1 certificate MD5 digest: 973a4fe66aee068050d15205dcb5b732
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 8f89e9f89a284cecc52763466f31cfaa4c37891a690738ca33e027ea72b1672e
+Signer #1 public key SHA-1 digest: 57677d9a265ca2857630ab566b6941cb7677022f
+Signer #1 public key MD5 digest: a10d38100b117194c4a3c9725e5f910f
+
+=== Done ===
+APK: /workspace/linjian-peek-public/android/Zhangxinchuang-life-test.apk
+-rw------- 1 agent agent 1.1M Dec 12 04:08 /workspace/linjian-peek-public/android/Zhangxinchuang-life-test.apk

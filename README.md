@@ -1,4 +1,11 @@
-# 掌心窗公开版 v0.3.9.3
+# 先生的小口袋
+
+[最新正式版](https://github.com/qiuu-aa/linjian-peek-public/releases/latest) · [更新清单](update.json) · [开发说明](AGENTS.md)
+
+掌心窗已升级为先生的小口袋。正式版沿用原包名与签名。请从 main 开发，历史版本和候选分支仅用于追溯。
+
+## 历史版本
+
 
 ## v0.3.9.3 原生话题小口袋
 
