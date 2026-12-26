@@ -95,11 +95,7 @@ public class LifeActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (review == null && connection != null && !connection.equals(connectionIdentity())) {
-            connection = connectionIdentity(); dashboard = new JSONObject(); drafts = new JSONObject(); selected = "";
-            scrollPositions.clear(); refresh.setEnabled(true); busy = false; whisperBusy = false; whisperStatus = ""; render();
-            showNotice(pocketOrigin().isEmpty() ? "请在连接设置中确认小口袋地址" : "");
-        }
+        resetConnectionIfChanged();
         if (theme != null && !themeName.equals(AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""))) {
             rememberPosition(); theme = UITheme.current(this); themeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""); navigation.clear(); buildRoot(); restorePosition();
         }
@@ -1200,10 +1196,11 @@ public class LifeActivity extends Activity {
         if (!"completed".equals(run.optString("status"))) return;
         LinearLayout panel = card();
         panel.addView(text("给这一天留下评价", 19, true));
-        JSONObject draft = drafts.optJSONObject(selected);
+        String runId = run.optString("id");
+        JSONObject draft = drafts.optJSONObject(runId);
         if (draft == null) {
             draft = new JSONObject();
-            try { draft.put("rating", run.optInt("user_rating", 0)); draft.put("comment", run.isNull("user_comment") ? "" : run.optString("user_comment")); drafts.put(selected, draft); }
+            try { draft.put("rating", run.optInt("user_rating", 0)); draft.put("comment", run.isNull("user_comment") ? "" : run.optString("user_comment")); }
             catch (Exception ignored) { }
         }
         final JSONObject edit = draft;
@@ -1219,11 +1216,11 @@ public class LifeActivity extends Activity {
         comment.setText(edit.optString("comment")); panel.addView(comment, spacing(6));
         TextView count = text(comment.length() + " / 500", 12, false); panel.addView(count);
         Button save = button("保存评价"); save.setEnabled(!busy && stars.getRating() >= 1);
-        stars.setOnRatingBarChangeListener((bar, rating, fromUser) -> { try { edit.put("rating", (int) rating); } catch (Exception ignored) { } save.setEnabled(!busy && rating >= 1); });
+        stars.setOnRatingBarChangeListener((bar, rating, fromUser) -> { try { edit.put("rating", (int) rating); drafts.put(runId, edit); } catch (Exception ignored) { } save.setEnabled(!busy && rating >= 1); });
         comment.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int before, int after) { }
             public void onTextChanged(CharSequence s, int start, int before, int after) { }
-            public void afterTextChanged(Editable value) { try { edit.put("comment", value.toString()); } catch (Exception ignored) { } count.setText(value.length() + " / 500"); }
+            public void afterTextChanged(Editable value) { try { edit.put("comment", value.toString()); drafts.put(runId, edit); } catch (Exception ignored) { } count.setText(value.length() + " / 500"); }
         });
         save.setOnClickListener(v -> save(run, edit, save, stars, comment)); panel.addView(save, spacing(12));
         content.addView(panel, spacing(12));
@@ -1241,6 +1238,11 @@ public class LifeActivity extends Activity {
                 JSONObject result = request(requestConnection, "/api/palm/feedback", body);
                 runOnUiThread(() -> {
                     if (destroyed || !requestConnection.equals(connectionIdentity())) return;
+                    String runId = body.optString("run_id");
+                    if (draft == drafts.optJSONObject(runId) && draft.optInt("rating") == body.optInt("rating")
+                            && draft.optString("comment").equals(body.optString("comment"))) {
+                        drafts.remove(runId);
+                    }
                     try { run.put("user_rating", result.optInt("rating")); run.put("user_comment", result.optString("comment")); run.put("feedback_updated_at", result.optString("updated_at")); } catch (Exception ignored) { }
                     busy = false; refresh.setEnabled(true); button.setEnabled(true); stars.setEnabled(true); comment.setEnabled(true); showNotice("评价已保存，之后也可以修改");
                 });
@@ -1334,6 +1336,19 @@ public class LifeActivity extends Activity {
         } catch (Exception ignored) { return ""; }
     }
 
+    private boolean resetConnectionIfChanged() {
+        if (review != null || connection == null) return false;
+        String next = connectionIdentity();
+        if (connection.equals(next)) return false;
+        connection = next;
+        dashboard = new JSONObject(); drafts = new JSONObject(); selected = "";
+        scrollPositions.clear(); refresh.setEnabled(true); busy = false;
+        whisperBusy = false; whisperStatus = "";
+        render();
+        showNotice(pocketOrigin().isEmpty() ? "请在连接设置中确认小口袋地址" : "");
+        return true;
+    }
+
     private void configure() {
         EditText input = new EditText(this); input.setSingleLine(true); input.setTextColor(theme.text); input.setHintTextColor(theme.subtext); input.setText(settings().getString("admin_url", "").isEmpty() ? pocketOrigin() : settings().getString("admin_url", "")); input.setHint("https://你的小口袋地址");
         LinearLayout wrapper = column(); wrapper.setPadding(dp(20), dp(8), dp(20), dp(8)); wrapper.addView(input);
@@ -1344,9 +1359,10 @@ public class LifeActivity extends Activity {
             catch (Exception error) { input.setError("请输入有效的 HTTPS 小口袋地址"); return; }
             settings().edit().putString("admin_url", value).putString("paired_palm", AppPrefs.server(this)).apply();
             dialog.dismiss();
-            connection = connectionIdentity();
-            selected = ""; dashboard = new JSONObject(); drafts = new JSONObject();
-            scrollPositions.clear(); refresh.setEnabled(true); busy = false; render(); load();
+            if (resetConnectionIfChanged()) {
+                if (page.equals("together")) syncWhisper();
+                else load();
+            }
         }));
         dialog.show();
     }
