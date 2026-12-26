@@ -2,7 +2,7 @@
   "latest_version_name": "0.4.1",
   "latest_version_code": 40004,
   "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.1/Pocket-v0.4.1.apk",
-  "sha256": "",
+  "sha256": "0bdc93299138aeada26114acde001b7ec0867fe8fb8f4d4d69fcc563573d3454",
   "required": false,
   "changelog": [
     "切换连接后，「我们」页面可以继续同步。",
