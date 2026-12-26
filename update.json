@@ -2,7 +2,7 @@
   "latest_version_name": "0.3.9.5",
   "latest_version_code": 30905,
   "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.3.9.5/Zhangxinchuang-public-v0.3.9.5.apk",
-  "sha256": "",
+  "sha256": "120b5a263dc4b021267b28b6aeefac0a9e2d229efc814eda943858af926fac6b",
   "required": false,
   "changelog": [
     "修正熄屏后的早安判断，减少重复提醒，移除随机敲门。",
