@@ -38,7 +38,7 @@ public class ScreenshotService extends AccessibilityService {
     private final Executor executor = Executors.newSingleThreadExecutor();
     private Handler watchdog;
     private HandlerThread backgroundPollThread;
-    private Handler backgroundPollHandler;
+    private volatile Handler backgroundPollHandler;
 
     public static ScreenshotService getInstance() { return instance; }
     public static boolean ready() { return instance != null; }
@@ -49,10 +49,11 @@ public class ScreenshotService extends AccessibilityService {
     private final Runnable watchdogTick = new Runnable() {
         @Override public void run() {
             try {
+                if (CompanionService.isRunning()) return;
                 SharedPreferences prefs = getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE);
                 String url = prefs.getString(AppPrefs.KEY_SERVER, "");
                 String tk = prefs.getString(AppPrefs.KEY_TOKEN, "");
-                boolean userStopped = prefs.getBoolean("user_stopped", false);
+                boolean userStopped = prefs.getBoolean("user_stopped", true);
                 if (!CompanionService.isRunning() && !userStopped && !url.isEmpty() && !tk.isEmpty()) {
                     DebugState.append(ScreenshotService.this, "看门狗：尝试重启前台服务");
                     Intent i = new Intent(ScreenshotService.this, CompanionService.class);
@@ -62,14 +63,16 @@ public class ScreenshotService extends AccessibilityService {
                 }
             } catch (Exception e) {
                 DebugState.append(ScreenshotService.this, "看门狗异常：" + shortMsg(e));
+            } finally {
+                if (watchdog != null) watchdog.postDelayed(this, 60000);
             }
-            if (watchdog != null) watchdog.postDelayed(this, 60000);
         }
     };
 
     private final Runnable backgroundPollTick = new Runnable() {
         @Override public void run() {
             try {
+                if (CompanionService.isRunning()) return;
                 SharedPreferences prefs = getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE);
                 String url = normalizeUrl(prefs.getString(AppPrefs.KEY_SERVER, ""));
                 String tk = prefs.getString(AppPrefs.KEY_TOKEN, "");
@@ -80,10 +83,12 @@ public class ScreenshotService extends AccessibilityService {
                 }
             } catch (Exception e) {
                 DebugState.append(ScreenshotService.this, "无障碍后台轮询异常：" + shortMsg(e));
-            }
-            if (backgroundPollHandler != null) {
-                int fallbackDelay = Math.max(AppPrefs.ACCESSIBILITY_FALLBACK_INTERVAL_MS, AppPrefs.interval(ScreenshotService.this) * 4);
-                backgroundPollHandler.postDelayed(this, fallbackDelay);
+            } finally {
+                Handler handler = backgroundPollHandler;
+                if (handler != null && handler.getLooper() == Looper.myLooper()) {
+                    int fallbackDelay = Math.max(AppPrefs.ACCESSIBILITY_FALLBACK_INTERVAL_MS, AppPrefs.interval(ScreenshotService.this) * 4);
+                    handler.postDelayed(this, fallbackDelay);
+                }
             }
         }
     };
@@ -92,8 +97,8 @@ public class ScreenshotService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         ForegroundEventCoordinator.onServiceConnected(this);
-        NowState.start(this);
         DebugState.append(this, "无障碍服务已连接：截图/读屏/节点坐标/活动轨迹/远程息屏/专注模式可用 v" + AppPrefs.APP_VERSION_NAME);
+        if (watchdog != null) watchdog.removeCallbacks(watchdogTick);
         watchdog = new Handler(Looper.getMainLooper());
         watchdog.postDelayed(watchdogTick, 15000);
         startBackgroundPolling();

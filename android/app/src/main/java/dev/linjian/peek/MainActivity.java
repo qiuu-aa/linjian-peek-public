@@ -134,7 +134,6 @@ public class MainActivity extends Activity {
         bindViews();
         buildMagazinePages();
         loadSettings();
-        NowState.start(this);
 
         DebugState.append(this, "掌心窗公开版 v" + AppPrefs.APP_VERSION_NAME + " 已打开");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13);
@@ -2273,9 +2272,26 @@ public class MainActivity extends Activity {
 
     private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    @Override protected void onResume() { super.onResume(); serviceRunning = CompanionService.isRunning(); updateUI(); if (recentlyOpenedAccessibilitySettings()) scheduleAccessibilityFollowupChecks(); uiHandler.removeCallbacks(refreshTick); uiHandler.post(refreshTick); }
-    @Override protected void onPause() { saveConnectionSettingsOnly(true); uiHandler.removeCallbacks(refreshTick); super.onPause(); }
-    @Override protected void onStop() { saveConnectionSettingsOnly(true); super.onStop(); }
+    @Override protected void onStart() {
+        super.onStart();
+        NowState.setActivityVisible(this, true);
+    }
+
+    @Override protected void onStop() {
+        NowState.setActivityVisible(this, false);
+        super.onStop();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshTick.run();
+    }
+
+    @Override protected void onPause() {
+        uiHandler.removeCallbacks(refreshTick);
+        saveConnectionSettingsOnly(true);
+        super.onPause();
+    }
 
     @Override public void onBackPressed() {
         if (diaryDateDrawerOverlay != null) { closeDiaryDateDrawer(null); return; }
@@ -2571,7 +2587,6 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             startActivity(i);
             Toast.makeText(this, "开启“掌心窗服务”后返回；若返回仍未开启，请先允许受限设置", Toast.LENGTH_LONG).show();
-            scheduleAccessibilityFollowupChecks();
         } catch (Exception e) {
             Toast.makeText(this, "设置 → 应用 → 掌心窗 → 允许受限设置；再到无障碍开启掌心窗服务", Toast.LENGTH_LONG).show();
         }
@@ -2599,13 +2614,6 @@ public class MainActivity extends Activity {
                     .show();
         } catch (Exception e) {
             Toast.makeText(this, "先允许受限设置，再开启掌心窗服务", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void scheduleAccessibilityFollowupChecks() {
-        long[] delays = new long[] { 600L, 1500L, 3000L, 6000L, 12000L };
-        for (long delay : delays) {
-            uiHandler.postDelayed(() -> { serviceRunning = CompanionService.isRunning(); updateUI(); }, delay);
         }
     }
 
@@ -2735,8 +2743,8 @@ public class MainActivity extends Activity {
         if (overlayPermissionButton != null) overlayPermissionButton.setText((Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) ? "悬浮窗权限：已开启" : "打开悬浮窗权限");
         if (notificationListenerButton != null) notificationListenerButton.setText(MediaState.hasNotificationListenerAccess(this) ? "媒体状态权限：已开启" : "打开媒体状态权限");
         if (nowStatePermissionText != null) nowStatePermissionText.setText("此刻状态：" + (NowState.hasLocationPermission(this) ? "定位已授权" : "定位未授权") + " · " + ((Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) ? "悬浮窗已授权" : "悬浮窗未授权") + " · " + (MediaState.hasNotificationListenerAccess(this) ? "媒体已授权" : "媒体未授权") + "\n用于状态卡片、应用门禁悬浮页和正在播放媒体显示。权限均由用户在本机开启。");
+        JSONObject s = LifeState.collect(this);
         try {
-            JSONObject s = LifeState.collect(this);
             int battery = s.optInt("battery_percent", -1); boolean charging = s.optBoolean("charging", false);
             if (overviewBatteryText != null) overviewBatteryText.setText(battery >= 0 ? battery + "%" : "-");
             if (overviewBatteryDetail != null) overviewBatteryDetail.setText(charging ? "正在充电" : "未充电");
@@ -2750,10 +2758,10 @@ public class MainActivity extends Activity {
             updateHeroOverview(s);
             updateJourney(s);
             updateGuardOverview(s);
-            if (nowStateText != null) nowStateText.setText(NowState.pretty(this));
+            if (nowStateText != null) nowStateText.setText(NowState.pretty(s.optJSONObject("now_state")));
         } catch (Exception ignored) { }
-        if (lifeSummaryText != null) lifeSummaryText.setText(lifeSummary());
-        if (lifeStatusText != null) lifeStatusText.setText(LifeState.pretty(this));
+        if (lifeSummaryText != null) lifeSummaryText.setText(lifeSummary(s));
+        if (lifeStatusText != null) lifeStatusText.setText(LifeState.pretty(this, s));
         if (calendarSummaryText != null) calendarSummaryText.setText("把重要日子轻轻放进窗边。");
         if (calendarDetailText != null) calendarDetailText.setText("标题、日期、分组和备注填好后保存。农历生日、七夕和中秋记得勾选农历日期。");
         updateGuardianCalendarView();
@@ -2996,9 +3004,8 @@ public class MainActivity extends Activity {
         return name + " · " + (city.isEmpty() ? "待设置" : city);
     }
 
-    private String lifeSummary() {
+    private String lifeSummary(JSONObject s) {
         try {
-            JSONObject s = LifeState.collect(this);
             int battery = s.optInt("battery_percent", -1);
             String b = battery >= 0 ? (battery + "%" + (s.optBoolean("charging", false) ? " · 充电中" : " · 未充电")) : "-";
             JSONObject w = s.optJSONObject("current_weather_location");

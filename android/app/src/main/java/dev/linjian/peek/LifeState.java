@@ -58,7 +58,6 @@ public class LifeState {
             String currentApp = appLabel(ctx, currentPackage);
             boolean usageReady = hasUsagePermission(ctx);
             UsageSummary usage = usageReady ? readUsage(ctx, now) : new UsageSummary();
-            NowState.start(ctx);
             JSONObject nowState = NowState.collect(ctx);
             JSONObject mediaState = nowState.optJSONObject("media_state");
             if (mediaState == null) mediaState = MediaState.collect(ctx);
@@ -111,9 +110,8 @@ public class LifeState {
         return state;
     }
 
-    public static String pretty(Context ctx) {
+    public static String pretty(Context ctx, JSONObject s) {
         try {
-            JSONObject s = collect(ctx);
             StringBuilder sb = new StringBuilder();
             sb.append("生活状态层 v0.3.9.0\n");
             sb.append("时间：").append(s.optString("local_time", "-")).append("  ").append(s.optString("local_date", "-")).append("\n");
@@ -132,12 +130,12 @@ public class LifeState {
             sb.append("\n\n").append(HomeMode.pretty(ctx));
             sb.append("\n\n").append(AppGate.pretty(ctx));
             sb.append("\n\n").append(FocusMode.pretty(ctx));
-            sb.append("\n\n").append(NowState.pretty(ctx));
+            sb.append("\n\n").append(NowState.pretty(s.optJSONObject("now_state")));
             sb.append("\n\n可打开 App：\n").append(AppPrefs.knownAppsText(ctx));
             sb.append("\n\n").append(CycleState.pretty(ctx));
             sb.append("\n\n").append(CalendarState.pretty(ctx));
-            try { sb.append("\n\n小金库：").append(WalletState.collect(ctx).optString("summary", "")); } catch (Exception ignored) { }
-            try { sb.append("\n\n外卖小助手：").append(TakeoutState.collect(ctx).optString("summary", "")); } catch (Exception ignored) { }
+            try { sb.append("\n\n小金库：").append(s.getJSONObject("wallet_state").optString("summary", "")); } catch (Exception ignored) { }
+            try { sb.append("\n\n外卖小助手：").append(s.getJSONObject("takeout_state").optString("summary", "")); } catch (Exception ignored) { }
             return sb.toString();
         } catch (Exception e) { return "生活状态读取失败：" + ScreenshotService.shortMsg(e); }
     }

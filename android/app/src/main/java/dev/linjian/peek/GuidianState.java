@@ -197,7 +197,7 @@ public class GuidianState {
                 "explicit_rejection_reason", "guidian_rejected", guidianActionId(ctx, "", now), true);
     }
 
-    public static void evaluate(Context ctx, JSONObject state) {
+    public static void evaluate(Context ctx) {
         try {
             ensureInitialized(ctx);
             resetDailyIfNeeded(ctx);
@@ -205,7 +205,7 @@ public class GuidianState {
             long now = System.currentTimeMillis();
             long next = nextPromptAfterMs(ctx, p, now);
             boolean due = now >= next;
-            String current = state == null ? ScreenshotService.currentPackage() : state.optString("current_package", ScreenshotService.currentPackage());
+            String current = ScreenshotService.currentPackage();
             recordAutoCheck(ctx, now, due ? next : 0, due, "checking", "");
 
             if (targetPackage(ctx).equals(current)) {

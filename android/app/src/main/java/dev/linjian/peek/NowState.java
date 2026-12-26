@@ -21,7 +21,9 @@ import java.util.Locale;
 
 /** 公开版此刻状态：只读取本机授权后的姿态、光线、近距、定位与当前 App。 */
 public class NowState {
-    private static volatile boolean started = false;
+    // Only Activity and Service lifecycle callbacks on the main thread own sensors.
+    private static int visibleActivities;
+    private static SensorManager manager;
     private static volatile float ax = 0f, ay = 0f, az = 0f;
     private static volatile boolean accelReady = false;
     private static volatile float lightLux = -1f;
@@ -33,7 +35,7 @@ public class NowState {
 
     private static final SensorEventListener listener = new SensorEventListener() {
         @Override public void onSensorChanged(SensorEvent event) {
-            if (event == null || event.sensor == null) return;
+            if (manager == null || event == null || event.sensor == null) return;
             int type = event.sensor.getType();
             if (type == Sensor.TYPE_ACCELEROMETER && event.values != null && event.values.length >= 3) {
                 ax = event.values[0]; ay = event.values[1]; az = event.values[2]; accelReady = true; sensorUpdatedAt = System.currentTimeMillis();
@@ -46,19 +48,34 @@ public class NowState {
         @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
     };
 
-    public static synchronized void start(Context ctx) {
-        if (started || ctx == null) return;
+    static void setActivityVisible(Context ctx, boolean visible) {
+        visibleActivities += visible ? 1 : -1;
+        updateSensors(ctx);
+    }
+
+    static void updateSensors(Context ctx) {
+        if (visibleActivities == 0 && !CompanionService.isRunning()) {
+            if (manager == null) return;
+            manager.unregisterListener(listener);
+            manager = null;
+            accelReady = lightReady = proximityReady = false;
+            ax = ay = az = 0f;
+            lightLux = proximity = proximityMax = -1f;
+            sensorUpdatedAt = 0L;
+            return;
+        }
+        if (manager != null) return;
         try {
             Context app = ctx.getApplicationContext();
             SensorManager sm = (SensorManager) app.getSystemService(Context.SENSOR_SERVICE);
             if (sm == null) return;
+            manager = sm;
             Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             Sensor light = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
             Sensor prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
             if (acc != null) sm.registerListener(listener, acc, SensorManager.SENSOR_DELAY_UI);
             if (light != null) sm.registerListener(listener, light, SensorManager.SENSOR_DELAY_UI);
             if (prox != null) sm.registerListener(listener, prox, SensorManager.SENSOR_DELAY_UI);
-            started = true;
             DebugState.append(app, "此刻状态传感器已启动 v" + AppPrefs.APP_VERSION_NAME);
         } catch (Exception e) {
             DebugState.append(ctx, "此刻状态传感器启动失败：" + ScreenshotService.shortMsg(e));
@@ -68,7 +85,6 @@ public class NowState {
     public static JSONObject collect(Context ctx) {
         JSONObject out = new JSONObject();
         try {
-            start(ctx);
             long now = System.currentTimeMillis();
             String pkg = ScreenshotService.currentPackage();
             out.put("version", AppPrefs.APP_VERSION_NAME);
@@ -107,9 +123,9 @@ public class NowState {
         return out;
     }
 
-    public static String pretty(Context ctx) {
+    public static String pretty(JSONObject s) {
+        if (s == null) return "此刻状态读取中";
         try {
-            JSONObject s = collect(ctx);
             JSONObject p = s.optJSONObject("posture");
             JSONObject e = s.optJSONObject("environment");
             JSONObject l = s.optJSONObject("location");
