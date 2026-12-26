@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     private Calendar calendarVisibleMonth = Calendar.getInstance();
     private int calendarSelectedDay = Calendar.getInstance().get(Calendar.DAY_OF_MONTH);
     private boolean guardianCalendarDetailOpen = false;
+    private String renderedCalendarDay, renderedCalendarEvents, renderedCalendarTheme;
     private boolean diaryPageOpen = false, diaryContentOpen = false;
     private String diaryBookId = "", diarySelectedDate = "", diaryCurrentEntryId = "";
     private View diaryExpandedPaperView;
@@ -1214,6 +1215,9 @@ public class MainActivity extends Activity {
 
     private void showGuardHomePage() {
         guardianCalendarDetailOpen = false;
+        calendarGrid = calendarSelectedEventsContainer = null;
+        calendarHeroTitle = calendarHeroDetail = calendarMonthTitle = calendarSelectedTitle = calendarSelectedDetail = null;
+        renderedCalendarEvents = null;
         replaceScrollContent(sectionGate, buildGuardMagazine());
         updateUI();
     }
@@ -1292,7 +1296,6 @@ public class MainActivity extends Activity {
         detail.addView(calendarSelectedEventsContainer, matchWrapTop(5));
         root.addView(detail, marginBottom(12));
 
-        updateGuardianCalendarView();
         return root;
     }
 
@@ -1327,6 +1330,10 @@ public class MainActivity extends Activity {
         int year = month.get(Calendar.YEAR);
         int monthIndex = month.get(Calendar.MONTH);
         calendarMonthTitle.setText(year + "年" + (monthIndex + 1) + "月");
+        SharedPreferences prefs = AppPrefs.get(this);
+        String events = prefs.getString(CalendarState.KEY_EVENTS, "[]");
+        String theme = prefs.getString(AppPrefs.KEY_THEME, "");
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
         calendarGrid.removeAllViews();
 
         try {
@@ -1371,6 +1378,9 @@ public class MainActivity extends Activity {
                 if (r < 5) calendarGrid.addView(calendarSoftDivider(), fixedHeight(1, 1));
             }
             updateCalendarSelectedDetail(year, monthIndex, calendarSelectedDay, monthEvents);
+            renderedCalendarDay = today;
+            renderedCalendarEvents = events;
+            renderedCalendarTheme = theme;
         } catch (Exception e) {
             calendarGrid.addView(body("守护日历读取失败：" + ScreenshotService.shortMsg(e), 10));
         }
@@ -1630,15 +1640,6 @@ public class MainActivity extends Activity {
     private LinearLayout.LayoutParams weightedWrap(float weight, int left) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight); p.leftMargin = dp(left); return p; }
     private LinearLayout.LayoutParams weightedVertical(float weight, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, weight); p.topMargin = dp(top); return p; }
     private LinearLayout.LayoutParams fixedHeight(int height, int bottom) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height)); p.bottomMargin = dp(bottom); return p; }
-
-    private void toggleDrawer(Button button, View drawer, String title) {
-        if (drawer == null) return;
-        boolean show = drawer.getVisibility() != View.VISIBLE;
-        drawer.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (button != null) button.setText(title + (show ? "  ˄" : "  ›"));
-        applyVisualTheme();
-        updateGuardianCalendarView();
-    }
 
     private void showWhisperEditor() {
         EditText input = new EditText(this);
@@ -2023,13 +2024,15 @@ public class MainActivity extends Activity {
             boolean show = drawer.getVisibility() != View.VISIBLE;
             drawer.setVisibility(show ? View.VISIBLE : View.GONE);
             b.setText(title + (show ? "  ˄" : "  ›"));
-            applyVisualTheme();
+            if (show && drawer == lifeStatusText) updateUI();
+            else applyVisualTheme();
         });
     }
     private void bindThemeButton(Button b, String name) {
         if (b == null) return;
         b.setOnClickListener(v -> {
             AppPrefs.get(this).edit().putString(AppPrefs.KEY_THEME, name).apply();
+            renderCompanionAvatar();
             applyVisualTheme();
             updateUI();
             Toast.makeText(this, "主题已切换为 " + name, Toast.LENGTH_SHORT).show();
@@ -2275,6 +2278,7 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         NowState.setActivityVisible(this, true);
+        renderCompanionAvatar();
     }
 
     @Override protected void onStop() {
@@ -2417,7 +2421,6 @@ public class MainActivity extends Activity {
                     if (ok) {
                         CompanionWindowState.recordJourney(this, "删除守护日历", "移除「" + title + "」");
                         Toast.makeText(this, "已从守护日历移除", Toast.LENGTH_SHORT).show();
-                        updateGuardianCalendarView();
                         updateUI();
                     } else Toast.makeText(this, "没有找到这个日子", Toast.LENGTH_SHORT).show();
                 })
@@ -2486,6 +2489,7 @@ public class MainActivity extends Activity {
             Uri uri = data.getData();
             try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
             AppPrefs.get(this).edit().putString(GuidianState.KEY_AVATAR_URI, uri.toString()).apply();
+            renderCompanionAvatar();
             Toast.makeText(this, AppPrefs.companionName(this) + "的头像已换好", Toast.LENGTH_SHORT).show();
             updateUI();
         }
@@ -2761,10 +2765,9 @@ public class MainActivity extends Activity {
             if (nowStateText != null) nowStateText.setText(NowState.pretty(s.optJSONObject("now_state")));
         } catch (Exception ignored) { }
         if (lifeSummaryText != null) lifeSummaryText.setText(lifeSummary(s));
-        if (lifeStatusText != null) lifeStatusText.setText(LifeState.pretty(this, s));
+        if (lifeStatusText != null && lifeStatusText.isShown()) lifeStatusText.setText(LifeState.pretty(this, s));
         if (calendarSummaryText != null) calendarSummaryText.setText("把重要日子轻轻放进窗边。");
         if (calendarDetailText != null) calendarDetailText.setText("标题、日期、分组和备注填好后保存。农历生日、七夕和中秋记得勾选农历日期。");
-        updateGuardianCalendarView();
         if (drawerCalendarButton != null && (drawerCalendar == null || drawerCalendar.getVisibility() != View.VISIBLE)) drawerCalendarButton.setText(CalendarState.summaryLine(this) + "  ›");
         if (drawerWeatherButton != null && (drawerWeather == null || drawerWeather.getVisibility() != View.VISIBLE)) drawerWeatherButton.setText(WeatherState.summaryLine(this) + "  ›");
         if (weatherLocationsText != null) weatherLocationsText.setText(WeatherState.locationsText(this));
@@ -2781,7 +2784,6 @@ public class MainActivity extends Activity {
             String avatar = AppPrefs.get(this).getString(GuidianState.KEY_AVATAR_URI, "");
             guidianAvatarText.setText(avatar == null || avatar.length() == 0 ? "当前使用默认头像。" : "已使用你选择的头像。\n" + avatar);
         }
-        renderCompanionAvatar();
         updateCompanionDays();
         updateCompanionAnniversary(nearestCalendarEvent(null));
         renderCompanionState(CompanionWindowState.cached(this));
@@ -2794,7 +2796,14 @@ public class MainActivity extends Activity {
         if (drawerGuidianSettingsButton != null && (drawerGuidianSettings == null || drawerGuidianSettings.getVisibility() != View.VISIBLE)) drawerGuidianSettingsButton.setText("归电设置  ›");
         updateVersionUi();
         applyVisualTheme();
-        updateGuardianCalendarView();
+        if (guardianCalendarDetailOpen && "gate".equals(currentTab)) {
+            SharedPreferences prefs = AppPrefs.get(this);
+            if (!s.optString("local_date").equals(renderedCalendarDay)
+                    || !prefs.getString(CalendarState.KEY_EVENTS, "[]").equals(renderedCalendarEvents)
+                    || !prefs.getString(AppPrefs.KEY_THEME, "").equals(renderedCalendarTheme)) {
+                updateGuardianCalendarView();
+            }
+        }
     }
 
     private void renderCompanionAvatar() {
