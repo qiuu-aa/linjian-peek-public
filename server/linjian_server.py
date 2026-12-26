@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-import calendar
+from datetime import datetime, timezone
 import hmac
 import json
 import os
@@ -28,11 +28,11 @@ from urllib.request import Request, urlopen
 try:
     from .event_policy import admit_event, correlation_id
     from .mcp_events import Events, EventError
-    from .chat_doorbell import Doorbell
+    from .chat_doorbell import Doorbell, TZ
 except ImportError:  # Direct `python linjian_server.py` execution.
     from event_policy import admit_event, correlation_id
     from mcp_events import Events, EventError
-    from chat_doorbell import Doorbell
+    from chat_doorbell import Doorbell, TZ
 
 DEFAULT_PORT = 8513
 DEFAULT_KEEP = 3
@@ -202,8 +202,13 @@ def now_iso() -> str:
 
 
 def parse_iso_seconds(value: str) -> float:
-    try: return calendar.timegm(time.strptime(str(value or ""), "%Y-%m-%dT%H:%M:%SZ"))
-    except Exception: return 0.0
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return stamp.timestamp()
+    except (ValueError, OverflowError, OSError):
+        return 0.0
 
 
 def activity_type_for_action(action: str) -> str:
@@ -332,7 +337,12 @@ class State:
         with self.activity_lock:
             items = list(self.activity_events)
         if device_id: items = [e for e in items if e.get("device_id") == device_id]
-        if date: items = [e for e in items if str(e.get("created_at") or "").startswith(date)]
+        if date:
+            try:
+                start = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=TZ).timestamp()
+            except ValueError:
+                return []
+            items = [e for e in items if start <= parse_iso_seconds(e.get("created_at")) < start + 86400]
         if source: items = [e for e in items if e.get("source") == source]
         return items[:max(1, min(500, limit))]
 

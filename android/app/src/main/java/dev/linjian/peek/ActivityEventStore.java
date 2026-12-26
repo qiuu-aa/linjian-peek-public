@@ -302,11 +302,25 @@ public final class ActivityEventStore {
     }
     private static void hydrateLocalTime(JSONObject e) {
         if (e == null || e.has("local_date")) return;
-        long ms = timeOf(e); if (ms <= 0) ms = System.currentTimeMillis();
+        long ms = timeOf(e); if (ms <= 0) return;
         try { e.put("created_at_ms", ms); e.put("local_date", formatShanghai("yyyy-MM-dd", new Date(ms))); e.put("local_time", formatShanghai("HH:mm", new Date(ms))); }
         catch (Exception ignored) { }
     }
-    private static long timeOf(JSONObject e) { long ms = e.optLong("created_at_ms", 0); if (ms > 0) return ms; try { SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US); f.setTimeZone(java.util.TimeZone.getTimeZone("UTC")); Date d = f.parse(e.optString("created_at")); return d == null ? 0 : d.getTime(); } catch (Exception ignored) { return 0; } }
+    private static long timeOf(JSONObject event) {
+        long ms = event.optLong("created_at_ms", 0);
+        if (ms > 0) return ms;
+        String stamp = event.optString("created_at", "").replaceFirst("Z$", "+0000")
+                .replaceFirst("([+-][0-9]{2}):([0-9]{2})$", "$1$2")
+                .replaceFirst("[.][0-9]+(?=[+-])", "");
+        try {
+            SimpleDateFormat parser = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US);
+            parser.setLenient(false);
+            Date parsed = parser.parse(stamp);
+            return parsed == null ? 0 : parsed.getTime();
+        } catch (java.text.ParseException invalid) {
+            return 0;
+        }
+    }
     private static String isoNow() { SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US); f.setTimeZone(java.util.TimeZone.getTimeZone("UTC")); return f.format(new Date()); }
     private static String clean(String s, int max) { String v = s == null ? "" : s.trim(); return v.length() <= max ? v : v.substring(0, max); }
     private static String formatShanghai(String pattern, Date date) { SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.CHINA); f.setTimeZone(TimeZone.getTimeZone(EventPolicyConfig.TIME_ZONE)); return f.format(date); }

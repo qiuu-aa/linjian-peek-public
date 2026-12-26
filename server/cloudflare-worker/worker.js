@@ -270,7 +270,7 @@ const MCP_TOOLS = [
   { name: "get_window_whisper", description: "读取陪伴页共同窗语。", inputSchema: obj({}) },
   { name: "set_window_whisper", description: "更新陪伴页共同窗语。", inputSchema: obj({ content: str(""), author: str("陪伴对象") }, ["content"]) },
   { name: "get_companion_actions", description: "读取掌心窗中陪伴对象最近的真实行动记录。", inputSchema: obj({ limit: int(20) }) },
-  { name: "get_activity_events", description: "读取掌心窗最近活动记录。", inputSchema: obj({ device_id: str(""), source: str(""), limit: int(50) }) },
+  { name: "get_activity_events", description: "按北京时间日期读取掌心窗活动记录。", inputSchema: obj({ device_id: str(""), date: str(""), source: str(""), limit: int(50) }) },
   { name: "add_activity_event", description: "手动写入一条掌心窗活动事件。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), source: str("linche"), type: str("activity"), title: str(""), subtitle: str(""), app_name: str(""), package_name: str(""), action: str(""), status: str("completed"), metadata_json: anyObj() }, ["source", "type", "title"]) },
   { name: "latest_screen", description: "读取最近一次掌心窗截图；如果有图片，会返回图片内容。", inputSchema: obj({}) },
   { name: "peek_screen", description: "向手机下发截图/窥屏指令，手机轮询到后执行并回传。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
@@ -684,7 +684,7 @@ async function callMcpTool(name, args = {}, env) {
     case "get_window_whisper": return mcpText(await responseJson(await getCompanionState(env, fakeUrl("/api/companion/state?limit=1"))));
     case "set_window_whisper": return mcpText(await responseJson(await saveWhisper(env, { content: args.content || "", author: args.author || "陪伴对象" })));
     case "get_companion_actions": return mcpText(await responseJson(await getCompanionState(env, fakeUrl(`/api/companion/state?limit=${Number(args.limit || 20)}`))));
-    case "get_activity_events": return mcpText(await responseJson(await listActivityEvents(env, fakeUrl(`/api/activity/events?${qs({ device_id: args.device_id || "", source: args.source || "", limit: args.limit || 50 })}`))));
+    case "get_activity_events": return mcpText(await responseJson(await listActivityEvents(env, fakeUrl(`/api/activity/events?${qs({ date: args.date || "", device_id: args.device_id || "", source: args.source || "", limit: args.limit || 50 })}`))));
     case "add_activity_event": return mcpText(await responseJson(await saveActivityEvent(env, args || {})));
     case "latest_screen": return latestScreenMcp(env);
     case "peek_screen": return peekScreenMcp(env, device_id, args.wait_seconds ?? 8);
@@ -1635,6 +1635,8 @@ async function listActivityEvents(env, url) {
   const limit = Math.max(1, Math.min(500, Number(url.searchParams.get("limit") || 50)));
   let query = "SELECT * FROM activity_events"; const binds = []; const where = [];
   if (deviceId) { where.push("device_id=?"); binds.push(deviceId); }
+  const day = url.searchParams.get("date");
+  if (day) { where.push("date(created_at, '+8 hours')=?"); binds.push(day); }
   if (source) { where.push("source=?"); binds.push(source); }
   if (where.length) query += " WHERE " + where.join(" AND ");
   query += " ORDER BY created_at DESC LIMIT ?"; binds.push(limit);
