@@ -934,7 +934,6 @@ public class MainActivity extends Activity {
         guardianCalendarDetailOpen = true;
 
         replaceScrollContent(sectionGate, buildGuardianCalendarDetailPage());
-        updateGuardianCalendarView();
     }
 
     private View buildGuardianCalendarDetailPage() {
@@ -1744,7 +1743,6 @@ public class MainActivity extends Activity {
                     if (ok) {
                         CompanionWindowState.recordJourney(this, "删除守护日历", "移除「" + title + "」");
                         Toast.makeText(this, "已从守护日历移除", Toast.LENGTH_SHORT).show();
-                        updateGuardianCalendarView();
                         updateUI();
                     } else Toast.makeText(this, "没有找到这个日子", Toast.LENGTH_SHORT).show();
                 })
@@ -2076,7 +2074,6 @@ public class MainActivity extends Activity {
         endFocus.setVisibility(FocusMode.config(this).optBoolean("active") ? View.VISIBLE : View.GONE);
         updateVersionUi();
         applyVisualTheme();
-        updateGuardianCalendarView();
     }
 
 }

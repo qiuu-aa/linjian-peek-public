@@ -1,13 +1,12 @@
 {
-  "latest_version_name": "0.4.0",
-  "latest_version_code": 40003,
-  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.0/Pocket-v0.4.0.apk",
-  "sha256": "b7d85a81a0836465733c398615931039d2a4821b5f3ea09ad65e575092771676",
+  "latest_version_name": "0.4.1",
+  "latest_version_code": 40004,
+  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.1/Pocket-v0.4.1.apk",
+  "sha256": "",
   "required": false,
   "changelog": [
-    "先生的小口袋正式版，沿用原包名、签名和本机存档，保留生活、心事、去处、我们四页。",
-    "修正熄屏后的早安判断，减少重复提醒，移除随机敲门。",
-    "减少设置页重复刷新，按需释放传感器。",
-    "减少活动记录的重复下载，保留定期完整同步。"
+    "切换连接后，「我们」页面可以继续同步。",
+    "重复保存同一连接时保留评价草稿，已保存的评价不再被旧草稿遮盖。",
+    "减少守护日历的重复刷新。"
   ]
 }
