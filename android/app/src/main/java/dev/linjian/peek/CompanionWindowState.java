@@ -58,13 +58,23 @@ public final class CompanionWindowState {
         }
     }
 
+    private static volatile long lastFullSync = -1;
+    private static volatile String lastFullServer = "";
+
     public static void sync(Context ctx, int limit, Callback callback) {
         new Thread(() -> {
             try {
                 JSONObject state = request(ctx, "GET", "/api/companion/state?limit=" + Math.max(1, Math.min(50, limit)), null);
                 try {
-                    JSONObject events = request(ctx, "GET", "/api/activity/events?limit=500", null);
-                    ActivityEventStore.mergeRemote(ctx, events.optJSONArray("events"));
+                    String server = AppPrefs.server(ctx);
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    boolean full = !lastFullServer.equals(server) || lastFullSync < 0 || now - lastFullSync >= 300_000L;
+                    JSONArray events = request(ctx, "GET", "/api/activity/events?limit=" + (full ? 500 : 50), null).optJSONArray("events");
+                    ActivityEventStore.mergeRemote(ctx, events);
+                    if (full && events != null) {
+                        lastFullServer = server;
+                        lastFullSync = now;
+                    }
                 } catch (Exception ignored) { }
                 AppPrefs.get(ctx).edit().putString(KEY_CACHE, state.toString()).apply();
                 callback.done(state, "");

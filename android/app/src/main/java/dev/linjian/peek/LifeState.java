@@ -197,6 +197,8 @@ public class LifeState {
         } catch (Exception e) { return false; }
     }
 
+    private static volatile UsageSummary recentUsage;
+
     private static UsageSummary readUsage(Context ctx, long now) {
         UsageSummary summary = new UsageSummary();
         try {
@@ -208,6 +210,9 @@ public class LifeState {
             cal.set(Calendar.SECOND, 0);
             cal.set(Calendar.MILLISECOND, 0);
             long start = cal.getTimeInMillis();
+            UsageSummary previous = recentUsage;
+            if (previous != null && previous.dayStart == start && now >= previous.sampledAt
+                    && now - previous.sampledAt < 10_000L) return previous;
 
             java.util.HashMap<String, Long> foregroundStarts = new java.util.HashMap<>();
             java.util.HashMap<String, Long> foregroundTotals = new java.util.HashMap<>();
@@ -261,6 +266,9 @@ public class LifeState {
             }
             summary.screenTimeMinutes = (int) Math.round(total / 60000.0);
             summary.topApps = arr;
+            summary.sampledAt = now;
+            summary.dayStart = start;
+            recentUsage = summary;
         } catch (Exception ignored) { }
         return summary;
     }
@@ -298,6 +306,7 @@ public class LifeState {
     }
 
     private static class UsageSummary {
+        long sampledAt, dayStart;
         int screenTimeMinutes = 0;
         int unlockCount = 0;
         long lastUnlockAt = 0;
