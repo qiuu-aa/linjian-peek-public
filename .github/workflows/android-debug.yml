@@ -40,12 +40,9 @@ jobs:
             android/app/src/main/java/dev/linjian/peek/PackageClassifier.java \
             android/app/src/main/java/dev/linjian/peek/EventPolicyConfig.java \
             android/app/src/main/java/dev/linjian/peek/LateNightFollowupPolicy.java \
-            android/app/src/main/java/dev/linjian/peek/CasualRandomKnockPolicy.java \
             android/app/src/main/java/dev/linjian/peek/CandidateTimePolicy.java \
-            android/tests/dev/linjian/peek/ForegroundEventModelTest.java \
-            android/tests/dev/linjian/peek/CasualRandomKnockPolicyTest.java
+            android/tests/dev/linjian/peek/ForegroundEventModelTest.java
           java -cp android/build/policy-tests dev.linjian.peek.ForegroundEventModelTest
-          java -cp android/build/policy-tests dev.linjian.peek.CasualRandomKnockPolicyTest
 
       - name: Test server event admission and deliveries
         run: |

@@ -119,26 +119,24 @@ class Doorbell:
         self.decision(event_id,lease,'send','received',now,is_call=True)
         events = self.store.query('SELECT * FROM doorbell_events WHERE event_id=?',(event_id,))
         kind = self.contact_kind(events[0],reason_type,now) if events else 'free_chat'
-        if kind == 'morning':
-            today = datetime.fromtimestamp(now,TZ).date()
-            recent = self.store.query('SELECT * FROM peeper_chat_messages ORDER BY created_at DESC LIMIT 10')
-            if any(row['reason']=='morning' and row['status']!='failed'
-                   and datetime.fromtimestamp(row['created_at'],TZ).date()==today
-                   and row['event_id']!=event_id for row in recent):
-                result = self.silent(event_id, lease, 'morning_already_sent')
-                return {**result, 'settled':result['ok'], 'notification_queued':False}
+        day_start = int(datetime.fromtimestamp(now, TZ).replace(hour=0, minute=0, second=0).timestamp())
         # D1 batch is transactional. Reserve before the external queue call so two
         # different leases cannot both observe an empty interval.
         blocked, _, inserted = self.store.batch([
           ("""UPDATE doorbell_events SET status='silent',completed_at=?,
-            outcome=CASE WHEN action='daily_minimum' THEN 'daily_disabled' ELSE 'free_chat_cooldown' END
+            outcome=CASE WHEN action='daily_minimum' THEN 'daily_disabled'
+                         WHEN ?='morning' THEN 'morning_already_sent' ELSE 'free_chat_cooldown' END
             WHERE event_id=? AND lease_token=? AND lease_until>? AND expires_at>? AND status='processing'
               AND notification_attempted_at IS NULL AND is_test=0 AND COALESCE(source_transport,'')!='autonomy'
-              AND (action='daily_minimum' OR (?='free_chat' AND EXISTS (
+              AND (action='daily_minimum'
+                OR (?='morning' AND EXISTS (
+                  SELECT 1 FROM peeper_chat_messages WHERE reason='morning' AND status!='failed'
+                    AND created_at>=? AND created_at<?))
+                OR (?='free_chat' AND EXISTS (
                 SELECT 1 FROM peeper_chat_messages WHERE created_at>?
                   AND reason IN ('free_chat','hourly_random','daily_minimum','free_activity')
                   AND status IN ('sending','queued','delivered','uncertain'))))
-            RETURNING outcome""",(now,event_id,lease,now,now,kind,now-CHAT_INTERVAL)),
+            RETURNING outcome""",(now,kind,event_id,lease,now,now,kind,day_start,day_start+86400,kind,now-CHAT_INTERVAL)),
           ("""UPDATE doorbell_events SET status='sending',notification_attempted_at=? WHERE event_id=? AND lease_token=? AND lease_until>? AND status='processing' AND is_test=0 AND COALESCE(source_transport,'')!='autonomy' AND expires_at>? AND notification_attempted_at IS NULL RETURNING event_id""",(now,event_id,lease,now,now)),
           ("""INSERT INTO peeper_chat_messages(event_id,command_id,message,reason,created_at,status)
             SELECT event_id,?,?,?,?,'sending' FROM doorbell_events
@@ -152,7 +150,7 @@ class Doorbell:
             existing=self.store.query('SELECT * FROM peeper_chat_messages WHERE event_id=?',(event_id,))
             event=self.store.query('SELECT * FROM doorbell_events WHERE event_id=?',(event_id,))
             if (event and event[0]['lease_token']==lease and event[0]['status']=='silent'
-                    and event[0]['outcome'] in ('daily_disabled','free_chat_cooldown')):
+                    and event[0]['outcome'] in ('daily_disabled','free_chat_cooldown','morning_already_sent')):
                 return {'ok':True,'settled':True,'duplicate':True,'notification_queued':False,'reason':event[0]['outcome']}
             if existing and event and event[0]['lease_token']==lease and existing[0]['status'] in ('queued','delivered'):
                 self.decision(event_id,lease,'send','already_queued',now,'sent')

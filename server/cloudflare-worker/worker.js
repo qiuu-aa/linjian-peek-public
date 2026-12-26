@@ -1584,7 +1584,7 @@ function eventMetadata(data) {
 }
 function packageAdmissionRule(packageName) {
   const pkg = String(packageName || "").trim().toLowerCase();
-  const exact = new Set(["android", "com.android.systemui", "com.android.launcher", "com.android.launcher2", "com.android.launcher3", "com.google.android.apps.nexuslauncher", "com.miui.home", "com.huawei.android.launcher", "com.sec.android.app.launcher", "com.android.intentresolver", "com.android.resolver", "com.android.documentsui", "com.google.android.documentsui", "com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.google.android.photopicker", "com.google.android.apps.photos.picker", "com.android.providers.media", "com.coloros.gallery3d", "com.oplus.gallery", "com.miui.gallery"]);
+  const exact = new Set(["com.vivo.smartmultiwindow", "com.vivo.daemonservice", "com.vivo.nightpearl", "com.vivo.globalanimation", "android", "com.android.systemui", "com.android.launcher", "com.android.launcher2", "com.android.launcher3", "com.google.android.apps.nexuslauncher", "com.miui.home", "com.huawei.android.launcher", "com.sec.android.app.launcher", "com.android.intentresolver", "com.android.resolver", "com.android.documentsui", "com.google.android.documentsui", "com.android.permissioncontroller", "com.google.android.permissioncontroller", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.google.android.photopicker", "com.google.android.apps.photos.picker", "com.android.providers.media", "com.coloros.gallery3d", "com.oplus.gallery", "com.miui.gallery"]);
   const localOnly = new Set(["com.android.settings", "com.google.android.apps.wellbeing", "com.coloros.digitalwellbeing", "com.oplus.digitalwellbeing", "com.miui.securitycenter", "dev.linjian.peek"]);
   const parts = ["launcher", "systemui", "keyguard", "fingerprint", "inputmethod", "keyboard", "intentresolver", "permissioncontroller", "packageinstaller", "documentsui", "photopicker", "sharesheet", "recents", ".aod"];
   if (exact.has(pkg) || parts.some(p => pkg.includes(p))) return (pkg.includes("systemui") || pkg.includes("launcher") || pkg.includes("keyguard")) ? "ignored_system_ui" : "ignored_helper_ui";
@@ -1596,11 +1596,7 @@ function admitActivityEvent(data) {
   const type = String(data?.type || "").trim(); const action = String(data?.action || "").trim();
   const pkg = String(data?.package_name || data?.package || "").trim().toLowerCase(); const metadata = eventMetadata(data);
   const ignored = packageAdmissionRule(pkg); if (ignored) return [false, ignored];
-  if (action === "casual_random_knock") {
-    if (!pkg || pkg === "com.openai.chatgpt") return [false, "ignored_helper_ui"];
-    if (!Number.isFinite(Number(metadata.expires_at_ms)) || Number(metadata.expires_at_ms) < Date.now()) return [false, "suppressed_expired_casual_random"];
-    return [true, "emitted_candidate"];
-  }
+  if (action === "casual_random_knock" || type === "casual_random_candidate") return [false, "random_knock_retired"];
   if (type === "phone_activity" && !action && !String(metadata.subtype || "").trim()) return [false, "suppressed_unknown_phone_activity"];
   if (type === "app_open") {
     if (pkg === "com.openai.chatgpt") return [false, "suppressed_chatgpt_open"];

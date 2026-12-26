@@ -248,16 +248,47 @@ public final class ActivityEventStore {
 
     private static void uploadAsync(Context ctx, JSONObject event) {
         String base = AppPrefs.server(ctx), token = AppPrefs.token(ctx);
-        if (base == null || base.trim().isEmpty() || token == null || token.trim().isEmpty()) return;
+        String type = event.optString("type");
+        if (base == null || base.trim().isEmpty() || token == null || token.trim().isEmpty()) {
+            logRule(ctx, "upload_not_configured", type, "");
+            return;
+        }
+        // Reuse the original ID and timestamp so a lost response cannot produce a second event.
+        byte[] payload = event.toString().getBytes(StandardCharsets.UTF_8);
+        boolean retryable = "morning_return_candidate".equals(type)
+                || "late_night_active_candidate".equals(type) || "long_app_session_candidate".equals(type);
         new Thread(() -> {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/activity/events").openConnection();
-                c.setRequestMethod("POST"); c.setConnectTimeout(7000); c.setReadTimeout(7000); c.setDoOutput(true);
-                c.setRequestProperty("X-Auth-Token", token); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                try (OutputStream out = c.getOutputStream()) { out.write(event.toString().getBytes(StandardCharsets.UTF_8)); }
-                c.getResponseCode();
-                c.disconnect();
-            } catch (Exception ignored) { }
+            for (int attempt = 0; attempt < 2; attempt++) {
+                if (!base.equals(AppPrefs.server(ctx)) || !token.equals(AppPrefs.token(ctx))) return;
+                HttpURLConnection c = null;
+                int response = 0;
+                try {
+                    c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/activity/events").openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setRequestMethod("POST"); c.setConnectTimeout(7000); c.setReadTimeout(7000); c.setDoOutput(true);
+                    c.setRequestProperty("X-Auth-Token", token); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    try (OutputStream out = c.getOutputStream()) { out.write(payload); }
+                    response = c.getResponseCode();
+                    if (response >= 200 && response < 300) {
+                        logRule(ctx, response == 202 ? "upload_filtered" : "upload_received", type, "");
+                        return;
+                    }
+                } catch (javax.net.ssl.SSLException | java.net.ProtocolException | RuntimeException invalid) {
+                    logRule(ctx, "upload_configuration_failed", type, "");
+                    return;
+                } catch (java.io.IOException unavailable) {
+                    // A transient connection failure has no HTTP status.
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                if (!retryable || attempt > 0 || !(response == 0 || response == 502 || response == 503 || response == 504)) {
+                    logRule(ctx, "upload_failed", type, response == 0 ? "network" : Integer.toString(response));
+                    return;
+                }
+                logRule(ctx, "upload_retry", type, "");
+                try { Thread.sleep(1500); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+            }
         }, "activity-event-upload").start();
     }
 

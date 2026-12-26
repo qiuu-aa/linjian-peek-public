@@ -39,14 +39,25 @@ class DoorbellTests(unittest.TestCase):
         self.assertFalse(self.d.send(e['event_id'],r['lease_token'],'no')['ok'])
         self.assertTrue(self.d.silent(e['event_id'],r['lease_token'],'test')['ok'])
         self.assertEqual(self.commands,[])
-    def test_lease_recovery(self):
-        r=self.d.begin();self.now+=601;r2=self.d.begin()
-        self.assertEqual(len(r2['events']),1)
-        self.assertFalse(self.d.send(r['events'][0]['event_id'],r['lease_token'],'old lease')['ok'])
-    def test_expired_lease_cannot_send_before_reclaim(self):
-        r=self.d.begin();self.now+=600
-        self.assertFalse(self.d.send(r['events'][0]['event_id'],r['lease_token'],'expired lease')['ok'])
+    def test_lease_expiry_and_recovery(self):
+        r=self.d.begin();event=r['events'][0]['event_id'];self.now+=600
+        self.assertFalse(self.d.send(event,r['lease_token'],'expired lease')['ok'])
+        self.assertEqual(self.d.begin()['events'][0]['event_id'],event)
+        self.assertFalse(self.d.send(event,r['lease_token'],'old lease')['ok'])
         self.assertEqual(self.commands,[])
+
+    def test_morning_reserved_once_across_two_events(self):
+        now=int(self.now)
+        self.d.free('second','hourly_check',now,now+900)
+        r=self.d.begin()
+        def greet(event):
+            return self.d.send(event['event_id'],r['lease_token'],'早安','morning')
+        with ThreadPoolExecutor(2) as pool:
+            results=list(pool.map(greet,r['events']))
+        self.assertEqual(len(self.commands),1)
+        self.assertEqual([x['reason'] for x in results if not x['notification_queued']],['morning_already_sent'])
+        self.assertTrue(self.d.complete(r['lease_token'])['business_success'])
+
     def test_faults_consolidate_and_reset_on_recovery(self):
         self.assertFalse(self.d.fault()['alert_user']);self.assertFalse(self.d.fault()['alert_user'])
         self.assertTrue(self.d.fault()['alert_user']);self.assertFalse(self.d.fault()['alert_user'])

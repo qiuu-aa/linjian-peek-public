@@ -30,8 +30,7 @@ MAX_BODY = 262144
 SCHEMA_PATH = Path(__file__).with_name("migrations") / "001_mcp_events.sql"
 SAFE_METADATA = {"late_night_stage", "reminder_tone", "session_minutes", "expires_at_ms",
                  "aggregated", "from_package", "to_package", "transition_count", "window_seconds",
-                 "knock_index", "plan_total", "requested_count", "planned_at", "actual_at",
-                 "delay_minutes", "package_category", "correlation_id", "is_test"}
+                 "package_category", "correlation_id", "is_test"}
 
 
 def canonical(value):
