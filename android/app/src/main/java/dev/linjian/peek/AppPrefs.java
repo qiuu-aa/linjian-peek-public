@@ -17,8 +17,8 @@ public class AppPrefs {
     public static final String KEY_TOKEN = "token";
     public static final String KEY_DEVICE = "device_id";
     public static final String KEY_INTERVAL = "poll_interval_ms";
-    public static final int DEFAULT_POLL_INTERVAL_MS = 3000;
-    public static final int MIN_POLL_INTERVAL_MS = 2500;
+    public static final int DEFAULT_POLL_INTERVAL_MS = 4000;
+    public static final int MIN_POLL_INTERVAL_MS = 4000;
     public static final int MAX_POLL_INTERVAL_MS = 15000;
     public static final int STATE_UPLOAD_INTERVAL_MS = 10000;
     public static final int ACCESSIBILITY_FALLBACK_INTERVAL_MS = 12000;

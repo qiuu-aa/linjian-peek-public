@@ -38,7 +38,7 @@ public class ScreenshotService extends AccessibilityService {
     private final Executor executor = Executors.newSingleThreadExecutor();
     private Handler watchdog;
     private HandlerThread backgroundPollThread;
-    private volatile Handler backgroundPollHandler;
+    private ScreenPoll backupPoll;
 
     public static ScreenshotService getInstance() { return instance; }
     public static boolean ready() { return instance != null; }
@@ -48,22 +48,7 @@ public class ScreenshotService extends AccessibilityService {
 
     private final Runnable watchdogTick = new Runnable() {
         @Override public void run() {
-            try {
-                if (CompanionService.isRunning()) return;
-                SharedPreferences prefs = getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE);
-                String url = prefs.getString(AppPrefs.KEY_SERVER, "");
-                String tk = prefs.getString(AppPrefs.KEY_TOKEN, "");
-                boolean userStopped = prefs.getBoolean("user_stopped", true);
-                if (!CompanionService.isRunning() && !userStopped && !url.isEmpty() && !tk.isEmpty()) {
-                    DebugState.append(ScreenshotService.this, "看门狗：尝试重启前台服务");
-                    Intent i = new Intent(ScreenshotService.this, CompanionService.class);
-                    i.putExtra("server_url", url);
-                    i.putExtra("token", tk);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i); else startService(i);
-                }
-            } catch (Exception e) {
-                DebugState.append(ScreenshotService.this, "看门狗异常：" + shortMsg(e));
-            } finally {
+            try { RecoveryJob.recover(ScreenshotService.this); } finally {
                 if (watchdog != null) watchdog.postDelayed(this, 60000);
             }
         }
@@ -83,12 +68,6 @@ public class ScreenshotService extends AccessibilityService {
                 }
             } catch (Exception e) {
                 DebugState.append(ScreenshotService.this, "无障碍后台轮询异常：" + shortMsg(e));
-            } finally {
-                Handler handler = backgroundPollHandler;
-                if (handler != null && handler.getLooper() == Looper.myLooper()) {
-                    int fallbackDelay = Math.max(AppPrefs.ACCESSIBILITY_FALLBACK_INTERVAL_MS, AppPrefs.interval(ScreenshotService.this) * 4);
-                    handler.postDelayed(this, fallbackDelay);
-                }
             }
         }
     };
@@ -132,7 +111,7 @@ public class ScreenshotService extends AccessibilityService {
         screenText = "";
         screenNodesJson = "[]";
         if (watchdog != null) { watchdog.removeCallbacksAndMessages(null); watchdog = null; }
-        if (backgroundPollHandler != null) { backgroundPollHandler.removeCallbacksAndMessages(null); backgroundPollHandler = null; }
+        if (backupPoll != null) { backupPoll.close(); backupPoll = null; }
         if (backgroundPollThread != null) { backgroundPollThread.quitSafely(); backgroundPollThread = null; }
     }
 
@@ -150,9 +129,9 @@ public class ScreenshotService extends AccessibilityService {
         if (backgroundPollThread != null) return;
         backgroundPollThread = new HandlerThread("LinjianAccessibilityPoll");
         backgroundPollThread.start();
-        backgroundPollHandler = new Handler(backgroundPollThread.getLooper());
+        backupPoll = new ScreenPoll(this, new Handler(backgroundPollThread.getLooper()), backgroundPollTick, true);
         DebugState.append(this, "无障碍兜底轮询已启动 v" + AppPrefs.APP_VERSION_NAME + "（前台服务运行时不重复轮询）");
-        backgroundPollHandler.postDelayed(backgroundPollTick, 6000);
+        backupPoll.start(6000);
     }
 
     private String pollServerFromAccessibility(String serverUrl, String token) throws Exception {

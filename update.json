@@ -1,11 +1,12 @@
 {
-  "latest_version_name": "0.4.2",
-  "latest_version_code": 40005,
-  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.2/Pocket-v0.4.2.apk",
-  "sha256": "beeec9d28c4b98b067dddd04663e9c51a1e667343be7bd1fadd8fe369c9a60bc",
+  "latest_version_name": "0.4.3",
+  "latest_version_code": 40006,
+  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.3/Pocket-v0.4.3.apk",
+  "sha256": "",
   "required": false,
   "changelog": [
-    "通知与权限页可查看本机最近五次进程退出的时间和原因。",
-    "无障碍开关已开但尚未连接时，状态栏会明确提示。"
+    "亮屏默认每 4 秒检查消息，息屏后降至 30 秒，5 分钟后降至 2 分钟。亮屏立即检查。",
+    "打开小口袋时尝试恢复意外中断的服务，并由系统定期自检。手动停止后保持关闭。",
+    "无障碍断连时仍可收取基础提醒，已授权使用情况访问时可继续判断早安时机。"
   ]
 }
