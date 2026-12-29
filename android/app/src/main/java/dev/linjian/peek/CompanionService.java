@@ -39,7 +39,7 @@ public class CompanionService extends Service {
 
     private String serverUrl;
     private String token;
-    private Handler pollHandler;
+    private ScreenPoll poll;
     private HandlerThread pollThread;
     private long rateLimitedUntilMs = 0L;
     private static long lastStateUploadMs = 0L;
@@ -48,9 +48,10 @@ public class CompanionService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "STOP".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        if (intent != null && "STOP".equals(intent.getAction())) { RecoveryJob.stop(this); stopSelf(); return START_NOT_STICKY; }
         createNotificationChannel();
         startForeground(NOTIFICATION_ID, buildNotification("已启动，等待先生的小口袋命令"));
+        if (AppPrefs.get(this).getBoolean("user_stopped", true)) { stopSelf(); return START_NOT_STICKY; }
         if (intent != null) {
             serverUrl = ScreenshotService.normalizeUrl(intent.getStringExtra("server_url"));
             token = intent.getStringExtra("token");
@@ -64,6 +65,7 @@ public class CompanionService extends Service {
             stopSelf(); return START_NOT_STICKY;
         }
         DebugState.append(this, "陪伴服务已启动，目标：" + serverUrl);
+        RecoveryJob.schedule(this);
         if (!running) { running = true; NowState.updateSensors(this); startPolling(); } else DebugState.append(this, "服务已在运行，继续轮询");
         return START_STICKY;
     }
@@ -71,25 +73,21 @@ public class CompanionService extends Service {
     private void startPolling() {
         pollThread = new HandlerThread("LinjianUnifiedPoll");
         pollThread.start();
-        pollHandler = new Handler(pollThread.getLooper());
+        poll = new ScreenPoll(this, new Handler(pollThread.getLooper()), this::pollLoop, false);
         DebugState.append(this, "前台轮询线程已启动");
-        pollHandler.post(this::pollLoop);
+        poll.start(0);
     }
 
     private void pollLoop() {
         if (!running) return;
-        long now = System.currentTimeMillis();
-        long delay = AppPrefs.interval(this);
+        if (rateLimitedUntilMs > System.currentTimeMillis()) return;
+        try { uploadStateThrottled(serverUrl, token, this, false); }
+        catch (Exception e) { DebugState.append(this, "状态同步异常：" + ScreenshotService.shortMsg(e)); }
+        if (!running) return;
         try {
-            uploadStateThrottled(serverUrl, token, this, false);
-            if (rateLimitedUntilMs > now) {
-                delay = Math.max(delay, rateLimitedUntilMs - now);
-            } else {
-                String body = pollServer();
-                if (body != null && body.length() > 0) handleCommandBody(this, body, serverUrl, token);
-            }
+            String body = pollServer();
+            if (running && body != null && !body.isEmpty()) handleCommandBody(this, body, serverUrl, token);
         } catch (Exception e) { DebugState.append(this, "轮询异常：" + ScreenshotService.shortMsg(e)); }
-        if (running) pollHandler.postDelayed(this::pollLoop, Math.max(AppPrefs.MIN_POLL_INTERVAL_MS, delay));
     }
 
     private String pollServer() throws Exception {
@@ -544,8 +542,10 @@ public class CompanionService extends Service {
         // 归电只需当前包名，判断后再采集一次，包含最新归电状态。
         GuidianState.evaluate(ctx);
         JSONObject state = LifeState.collect(ctx);
-        postJson(serverUrl + "/api/device/state", token, state);
+        if (!ScreenshotService.ready() && state.optBoolean("screen_on"))
+            ForegroundEventCoordinator.observeBasic(ctx, state.optString("current_package"));
         ActiveReminder.evaluate(ctx, state);
+        postJson(serverUrl + "/api/device/state", token, state);
         HomeMode.evaluate(ctx, state);
     }
 
@@ -557,13 +557,15 @@ public class CompanionService extends Service {
 
     private static String postJson(String urlStr, String token, JSONObject obj) throws Exception {
         HttpURLConnection conn = (HttpURLConnection)new URL(urlStr).openConnection(); conn.setRequestMethod("POST"); conn.setRequestProperty("Content-Type", "application/json; charset=utf-8"); conn.setRequestProperty("X-Auth-Token", token); conn.setDoOutput(true);
-        byte[] data = obj.toString().getBytes(StandardCharsets.UTF_8); try (OutputStream os = conn.getOutputStream()) { os.write(data); }
-        InputStream is = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        ByteArrayOutputStream bos = new ByteArrayOutputStream(); if (is != null) { byte[] buf = new byte[1024]; int n; while ((n = is.read(buf)) > 0) bos.write(buf,0,n); }
-        return new String(bos.toByteArray(), "UTF-8");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(15000);
+        try {
+            try (OutputStream os = conn.getOutputStream()) { os.write(obj.toString().getBytes(StandardCharsets.UTF_8)); }
+            return ScreenshotService.readBody(conn, conn.getResponseCode());
+        } finally { conn.disconnect(); }
     }
 
     private void createNotificationChannel() { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { NotificationManager nm = getSystemService(NotificationManager.class); NotificationChannel channel = new NotificationChannel(CHANNEL_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW); channel.setDescription("先生的小口袋正在等待你授权的截图与手机动作请求"); nm.createNotificationChannel(channel); NotificationChannel reminder = new NotificationChannel(REMINDER_CHANNEL_ID, "先生的小口袋悬浮横幅提醒", NotificationManager.IMPORTANCE_HIGH); reminder.setDescription("来自先生的小口袋的悬浮横幅、生活提醒与回家模式"); reminder.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC); reminder.enableVibration(true); nm.createNotificationChannel(reminder); } }
     private Notification buildNotification(String text) { Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this); return builder.setContentTitle(getString(R.string.app_name) + "运行中").setContentText(text).setSmallIcon(R.drawable.ic_pocket_status).setOngoing(true).build(); }
-    @Override public void onDestroy() { running = false; NowState.updateSensors(this); DebugState.append(this, "服务已销毁/停止"); if (pollThread != null) pollThread.quitSafely(); super.onDestroy(); }
+    @Override public void onDestroy() { running = false; if (poll != null) poll.close(); if (!ScreenshotService.ready()) ForegroundEventCoordinator.onServiceDisconnected(this); NowState.updateSensors(this); DebugState.append(this, "服务已销毁/停止"); if (pollThread != null) pollThread.quitSafely(); super.onDestroy(); }
 }

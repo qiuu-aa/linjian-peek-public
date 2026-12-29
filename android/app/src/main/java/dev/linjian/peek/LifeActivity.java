@@ -95,6 +95,7 @@ public class LifeActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (review == null && !isFinishing()) RecoveryJob.onOpen(this);
         resetConnectionIfChanged();
         if (theme != null && !themeName.equals(AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""))) {
             rememberPosition(); theme = UITheme.current(this); themeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, ""); navigation.clear(); buildRoot(); restorePosition();

@@ -224,6 +224,23 @@ public final class ForegroundEventCoordinator {
         HANDLER.postDelayed(shoppingRunnable, AppPrefs.shoppingMinimumMs(ctx));
     }
 
+    // Only the sustained return rule uses this signal. Never synthesize app-open events.
+    static void observeBasic(Context ctx, String pkg) {
+        synchronized (LOCK) {
+            if (!CompanionService.isRunning() || ScreenshotService.ready() || pkg.isEmpty()
+                    || !AppPrefs.get(ctx).getBoolean(AppPrefs.KEY_JOURNEY_ENABLED, true)
+                    || !isDeviceInteractive(ctx) || !LifeState.unlocked(ctx)) return;
+            PackageClassifier.Category category = PackageClassifier.classify(pkg, ctx.getPackageName());
+            if (!PackageClassifier.isMeaningful(category) || category == PackageClassifier.Category.SETTINGS) return;
+            if (appContext == null) {
+                appContext = ctx.getApplicationContext();
+                registerScreenReceiver(appContext);
+            }
+            activePackage = pkg;
+            recordActivity(ctx, System.currentTimeMillis());
+        }
+    }
+
     private static void recordActivity(Context ctx, long now) {
         // Keep the pre-wake timestamp until the sustained-use window completes.
         // A brief unlock or service restart can then retry on the next real use.
@@ -361,7 +378,8 @@ public final class ForegroundEventCoordinator {
             synchronized (LOCK) {
                 returnRunnable = null;
                 if (appContext == null || generation != lifecycleGeneration || activePackage.isEmpty()
-                        || !isDeviceInteractive(appContext)) return;
+                        || !isDeviceInteractive(appContext) || !LifeState.unlocked(appContext)
+                        || !AppPrefs.get(appContext).getBoolean(AppPrefs.KEY_JOURNEY_ENABLED, true)) return;
                 long now = System.currentTimeMillis();
                 SharedPreferences prefs = AppPrefs.get(appContext);
                 prefs.edit().putLong(KEY_LAST_ACTIVITY_AT, now).apply();

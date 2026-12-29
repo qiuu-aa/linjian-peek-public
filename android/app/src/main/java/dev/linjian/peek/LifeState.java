@@ -55,9 +55,11 @@ public class LifeState {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             boolean screenOn = pm != null && (Build.VERSION.SDK_INT >= 20 ? pm.isInteractive() : pm.isScreenOn());
             String currentPackage = ScreenshotService.currentPackage();
-            String currentApp = appLabel(ctx, currentPackage);
             boolean usageReady = hasUsagePermission(ctx);
             UsageSummary usage = usageReady ? readUsage(ctx, now) : new UsageSummary();
+            if (!ScreenshotService.ready() && screenOn && usageReady && unlocked(ctx))
+                currentPackage = usage.foreground;
+            String currentApp = appLabel(ctx, currentPackage);
             JSONObject nowState = NowState.collect(ctx);
             JSONObject mediaState = nowState.optJSONObject("media_state");
             if (mediaState == null) mediaState = MediaState.collect(ctx);
@@ -231,8 +233,10 @@ public class LifeState {
 
                 if (pkg == null || pkg.trim().isEmpty()) continue;
                 if (isForegroundEvent(type)) {
+                    summary.foreground = pkg;
                     foregroundStarts.put(pkg, ts);
                 } else if (isBackgroundEvent(type)) {
+                    if (pkg.equals(summary.foreground)) summary.foreground = "";
                     Long begin = foregroundStarts.remove(pkg);
                     if (begin != null && ts > begin) {
                         long old = foregroundTotals.containsKey(pkg) ? foregroundTotals.get(pkg) : 0L;
@@ -305,7 +309,13 @@ public class LifeState {
         return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(new Date(ms));
     }
 
+    static boolean unlocked(Context ctx) {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+        return keyguard != null && !keyguard.isKeyguardLocked();
+    }
+
     private static class UsageSummary {
+        String foreground = "";
         long sampledAt, dayStart;
         int screenTimeMinutes = 0;
         int unlockCount = 0;
