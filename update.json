@@ -1,12 +1,11 @@
 {
-  "latest_version_name": "0.4.1",
-  "latest_version_code": 40004,
-  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.1/Pocket-v0.4.1.apk",
-  "sha256": "0bdc93299138aeada26114acde001b7ec0867fe8fb8f4d4d69fcc563573d3454",
+  "latest_version_name": "0.4.2",
+  "latest_version_code": 40005,
+  "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.2/Pocket-v0.4.2.apk",
+  "sha256": "",
   "required": false,
   "changelog": [
-    "切换连接后，「我们」页面可以继续同步。",
-    "重复保存同一连接时保留评价草稿，已保存的评价不再被旧草稿遮盖。",
-    "减少守护日历的重复刷新。"
+    "通知与权限页可查看本机最近五次进程退出的时间和原因。",
+    "无障碍开关已开但尚未连接时，状态栏会明确提示。"
   ]
 }
