@@ -2,7 +2,7 @@
   "latest_version_name": "0.4.3",
   "latest_version_code": 40006,
   "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.3/Pocket-v0.4.3.apk",
-  "sha256": "",
+  "sha256": "9273b588d7699fc9e4d9b2fd1dd75be026f68e51a7c2cd7138dd4fdbd30fc250",
   "required": false,
   "changelog": [
     "亮屏默认每 4 秒检查消息，息屏后降至 30 秒，5 分钟后降至 2 分钟。亮屏立即检查。",
