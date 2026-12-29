@@ -2,7 +2,7 @@
   "latest_version_name": "0.4.2",
   "latest_version_code": 40005,
   "apk_url": "https://github.com/qiuu-aa/linjian-peek-public/releases/download/v0.4.2/Pocket-v0.4.2.apk",
-  "sha256": "",
+  "sha256": "beeec9d28c4b98b067dddd04663e9c51a1e667343be7bd1fadd8fe369c9a60bc",
   "required": false,
   "changelog": [
     "通知与权限页可查看本机最近五次进程退出的时间和原因。",
